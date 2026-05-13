@@ -1,12 +1,21 @@
 /* =========================================================
-   MUSI · MEMORIA MUSICAL
+   MUSICALA · MEMORIA MUSICAL
    game.js
-   Lógica principal del minijuego
+   Juego estático: logo.png, sonidos generados, niveles y palabra clave.
 ========================================================= */
 
 /* =========================================================
-   1. CONFIGURACIÓN GENERAL
+   1. CONFIGURACIÓN
 ========================================================= */
+
+const ASSETS = {
+  logo: "./logo.png"
+};
+
+const STORAGE_KEYS = {
+  muted: "musicalaMemoryMuted",
+  bestPrefix: "musicalaMemoryBestLevel"
+};
 
 const GAME_META = {
   title: "Memoria Musical",
@@ -21,48 +30,50 @@ const LEVELS = [
     pairs: 4,
     lives: 8,
     previewMs: 1800,
-    description: "Encuentra todas las parejas del nivel 1."
+    description: "Encuentra todas las parejas del primer eco. El juego empieza amable, porque todavía cree en la humanidad."
   },
   {
     id: 2,
     name: "Ritmo en marcha",
     pairs: 5,
     lives: 7,
-    previewMs: 1400,
-    description: "Ahora hay más cartas. Memoriza mejor y falla menos."
+    previewMs: 1450,
+    description: "Ahora hay más cartas. Escucha, observa y no confíes demasiado en tu memoria de pez artístico."
   },
   {
     id: 3,
     name: "Clave secreta",
     pairs: 6,
     lives: 7,
-    previewMs: 1100,
-    description: "Completa este nivel para desbloquear la palabra clave."
+    previewMs: 1150,
+    description: "Completa este nivel para desbloquear la palabra clave del recorrido musical."
   },
   {
     id: 4,
     name: "Gran ensayo",
     pairs: 8,
     lives: 6,
-    previewMs: 900,
-    description: "Nivel extra. Más cartas, más presión, más drama musical."
+    previewMs: 950,
+    description: "Nivel extra para valientes. Más cartas, menos margen y una pizca de caos pedagógico."
   }
 ];
 
 const CARD_LIBRARY = [
-  { id: "tambor", symbol: "🥁", label: "Tambor", tone: "DO" },
-  { id: "guitarra", symbol: "🎸", label: "Guitarra", tone: "RE" },
-  { id: "piano", symbol: "🎹", label: "Piano", tone: "MI" },
-  { id: "flauta", symbol: "🪈", label: "Flauta", tone: "FA" },
-  { id: "maraca", symbol: "🪇", label: "Maraca", tone: "SOL" },
-  { id: "microfono", symbol: "🎤", label: "Voz", tone: "LA" },
-  { id: "violin", symbol: "🎻", label: "Violín", tone: "SI" },
-  { id: "nota", symbol: "🎵", label: "Nota", tone: "DO" },
-  { id: "corchea", symbol: "♫", label: "Corchea", tone: "RE" },
-  { id: "estrella", symbol: "⭐", label: "Brillo", tone: "MI" },
-  { id: "onda", symbol: "〰️", label: "Onda", tone: "FA" },
-  { id: "campana", symbol: "🔔", label: "Campana", tone: "SOL" }
+  { id: "tambor", symbol: "🥁", label: "Tambor", tone: "DO", frequency: 261.63 },
+  { id: "guitarra", symbol: "🎸", label: "Guitarra", tone: "RE", frequency: 293.66 },
+  { id: "piano", symbol: "🎹", label: "Piano", tone: "MI", frequency: 329.63 },
+  { id: "flauta", symbol: "🪈", label: "Flauta", tone: "FA", frequency: 349.23 },
+  { id: "maraca", symbol: "🪇", label: "Maraca", tone: "SOL", frequency: 392.0 },
+  { id: "microfono", symbol: "🎤", label: "Voz", tone: "LA", frequency: 440.0 },
+  { id: "violin", symbol: "🎻", label: "Violín", tone: "SI", frequency: 493.88 },
+  { id: "nota", symbol: "🎵", label: "Nota", tone: "DO+", frequency: 523.25 },
+  { id: "corchea", symbol: "♫", label: "Corchea", tone: "RE+", frequency: 587.33 },
+  { id: "estrella", symbol: "⭐", label: "Brillo", tone: "MI+", frequency: 659.25 },
+  { id: "onda", symbol: "〰️", label: "Onda", tone: "FA+", frequency: 698.46 },
+  { id: "campana", symbol: "🔔", label: "Campana", tone: "SOL+", frequency: 783.99 }
 ];
+
+const CONFETTI_COLORS = ["#7b5cff", "#ff76b7", "#47c7f2", "#ffd76a", "#62d6a4", "#ffac68"];
 
 /* =========================================================
    2. ESTADO
@@ -81,11 +92,17 @@ const state = {
   pairsFound: 0,
   moves: 0,
   lives: 0,
+  combo: 0,
+  bestCombo: 0,
 
   elapsedSeconds: 0,
   timerIntervalId: null,
+  previewToken: 0,
+  awaitingNextLevel: false,
 
-  awaitingNextLevel: false
+  muted: readBooleanFromStorage(STORAGE_KEYS.muted, false),
+  audioContext: null,
+  toastTimeout: null
 };
 
 /* =========================================================
@@ -93,6 +110,10 @@ const state = {
 ========================================================= */
 
 const dom = {
+  logoImages: document.querySelectorAll("[data-logo]"),
+  brandLogo: document.getElementById("brandLogo"),
+  heroLogo: document.getElementById("heroLogo"),
+
   startScreen: document.getElementById("startScreen"),
   gameScreen: document.getElementById("gameScreen"),
 
@@ -102,13 +123,16 @@ const dom = {
   btnStartGame: document.getElementById("btnStartGame"),
   btnOpenLevels: document.getElementById("btnOpenLevels"),
   btnHowToPlay: document.getElementById("btnHowToPlay"),
+  btnMute: document.getElementById("btnMute"),
 
   levelValue: document.getElementById("levelValue"),
   pairsFoundValue: document.getElementById("pairsFoundValue"),
   pairsTotalValue: document.getElementById("pairsTotalValue"),
   movesValue: document.getElementById("movesValue"),
+  comboValue: document.getElementById("comboValue"),
   timeValue: document.getElementById("timeValue"),
   livesValue: document.getElementById("livesValue"),
+  bestValue: document.getElementById("bestValue"),
 
   objectiveTitle: document.getElementById("objectiveTitle"),
   objectiveDescription: document.getElementById("objectiveDescription"),
@@ -135,28 +159,71 @@ const dom = {
   btnKeywordContinue: document.getElementById("btnKeywordContinue"),
 
   btnRetryLevel: document.getElementById("btnRetryLevel"),
-  btnReturnMenuFromGameOver: document.getElementById("btnReturnMenuFromGameOver")
+  btnReturnMenuFromGameOver: document.getElementById("btnReturnMenuFromGameOver"),
+
+  toast: document.getElementById("toast")
 };
 
 /* =========================================================
    4. UTILIDADES
 ========================================================= */
 
+function readBooleanFromStorage(key, fallbackValue) {
+  try {
+    const value = localStorage.getItem(key);
+    if (value === null) return fallbackValue;
+    return value === "true";
+  } catch (error) {
+    return fallbackValue;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch (error) {
+    // Si el navegador bloquea localStorage, el juego sigue funcionando. Qué detalle tan raro, internet.
+  }
+}
+
+function getBestScoreForLevel(levelId) {
+  try {
+    const rawValue = localStorage.getItem(`${STORAGE_KEYS.bestPrefix}:${levelId}`);
+    const parsedValue = Number(rawValue);
+    return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function saveBestScoreForLevel(levelId, moves) {
+  const currentBest = getBestScoreForLevel(levelId);
+
+  if (currentBest === null || moves < currentBest) {
+    writeStorage(`${STORAGE_KEYS.bestPrefix}:${levelId}`, moves);
+    return true;
+  }
+
+  return false;
+}
+
 function getCurrentLevel() {
-  return LEVELS[state.currentLevelIndex];
+  return LEVELS[state.currentLevelIndex] || LEVELS[0];
 }
 
 function shuffleArray(items) {
   const array = [...items];
+
   for (let i = array.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [array[i], array[j]] = [array[j], array[i]];
   }
+
   return array;
 }
 
 function formatTime(totalSeconds) {
-  const safeSeconds = Math.max(0, totalSeconds);
+  const safeSeconds = Math.max(0, Number(totalSeconds) || 0);
   const minutes = Math.floor(safeSeconds / 60);
   const seconds = safeSeconds % 60;
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
@@ -175,10 +242,23 @@ function clearTimer() {
 
 function startTimer() {
   clearTimer();
+
   state.timerIntervalId = setInterval(() => {
     state.elapsedSeconds += 1;
     updateHUD();
   }, 1000);
+}
+
+function showToast(message) {
+  if (!dom.toast) return;
+
+  window.clearTimeout(state.toastTimeout);
+  dom.toast.textContent = message;
+  dom.toast.classList.add("is-visible");
+
+  state.toastTimeout = window.setTimeout(() => {
+    dom.toast.classList.remove("is-visible");
+  }, 2200);
 }
 
 function openModal(modalElement) {
@@ -200,30 +280,195 @@ function closeAllModals() {
   closeModal(dom.gameOverModal);
 }
 
+function safeSetText(element, value) {
+  if (element) element.textContent = value;
+}
+
 /* =========================================================
-   5. DATOS DE TABLERO
+   5. LOGO Y AUDIO
+========================================================= */
+
+function loadLogo() {
+  if (!dom.logoImages.length) {
+    document.body.classList.add("logo-missing");
+    return;
+  }
+
+  let loadedCount = 0;
+  let failedCount = 0;
+
+  dom.logoImages.forEach((image) => {
+    image.src = ASSETS.logo;
+
+    if (image.complete && image.naturalWidth > 0) {
+      loadedCount += 1;
+      document.body.classList.add("logo-loaded");
+      return;
+    }
+
+    image.addEventListener(
+      "load",
+      () => {
+        loadedCount += 1;
+        if (loadedCount > 0) {
+          document.body.classList.add("logo-loaded");
+          document.body.classList.remove("logo-missing");
+        }
+      },
+      { once: true }
+    );
+
+    image.addEventListener(
+      "error",
+      () => {
+        failedCount += 1;
+        if (failedCount === dom.logoImages.length && loadedCount === 0) {
+          document.body.classList.add("logo-missing");
+        }
+      },
+      { once: true }
+    );
+  });
+}
+
+function updateMuteButton() {
+  if (!dom.btnMute) return;
+
+  dom.btnMute.textContent = state.muted ? "🔇" : "🔊";
+  dom.btnMute.setAttribute("aria-pressed", String(!state.muted));
+  dom.btnMute.setAttribute(
+    "aria-label",
+    state.muted ? "Activar sonido" : "Desactivar sonido"
+  );
+}
+
+function getAudioContext() {
+  if (state.muted) return null;
+
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+
+  if (!state.audioContext) {
+    state.audioContext = new AudioContextClass();
+  }
+
+  if (state.audioContext.state === "suspended") {
+    state.audioContext.resume().catch(() => {});
+  }
+
+  return state.audioContext;
+}
+
+function playTone(frequency, options = {}) {
+  if (state.muted) return;
+
+  const audioContext = getAudioContext();
+  if (!audioContext) return;
+
+  const now = audioContext.currentTime;
+  const duration = options.duration ?? 0.22;
+  const type = options.type ?? "sine";
+  const volume = options.volume ?? 0.05;
+  const detune = options.detune ?? 0;
+
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, now);
+  oscillator.detune.setValueAtTime(detune, now);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(volume, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+
+  oscillator.start(now);
+  oscillator.stop(now + duration + 0.03);
+}
+
+function playCardSound(card) {
+  playTone(card.frequency, {
+    duration: 0.24,
+    type: "triangle",
+    volume: 0.052
+  });
+}
+
+function playMatchSound() {
+  const notes = [523.25, 659.25, 783.99];
+  notes.forEach((frequency, index) => {
+    window.setTimeout(() => {
+      playTone(frequency, {
+        duration: 0.18,
+        type: "sine",
+        volume: 0.052
+      });
+    }, index * 92);
+  });
+}
+
+function playMismatchSound() {
+  playTone(196, { duration: 0.18, type: "sawtooth", volume: 0.032 });
+  window.setTimeout(() => {
+    playTone(164.81, { duration: 0.22, type: "triangle", volume: 0.034 });
+  }, 110);
+}
+
+function playLevelWinSound() {
+  [392, 493.88, 587.33, 783.99].forEach((frequency, index) => {
+    window.setTimeout(() => {
+      playTone(frequency, {
+        duration: 0.2,
+        type: "sine",
+        volume: 0.055
+      });
+    }, index * 94);
+  });
+}
+
+function playStartSound() {
+  [261.63, 329.63, 392].forEach((frequency, index) => {
+    window.setTimeout(() => {
+      playTone(frequency, {
+        duration: 0.16,
+        type: "triangle",
+        volume: 0.04
+      });
+    }, index * 70);
+  });
+}
+
+/* =========================================================
+   6. DATOS DE TABLERO
 ========================================================= */
 
 function buildLevelDeck(level) {
   const selectedBaseCards = shuffleArray(CARD_LIBRARY).slice(0, level.pairs);
 
   const duplicatedCards = selectedBaseCards.flatMap((card, index) => {
+    const pairId = `${card.id}-${index}`;
+
     return [
       {
-        uid: `${card.id}-${index}-a`,
-        pairId: `${card.id}-${index}`,
+        uid: `${pairId}-a`,
+        pairId,
         symbol: card.symbol,
         label: card.label,
         tone: card.tone,
+        frequency: card.frequency,
         isFlipped: false,
         isMatched: false
       },
       {
-        uid: `${card.id}-${index}-b`,
-        pairId: `${card.id}-${index}`,
+        uid: `${pairId}-b`,
+        pairId,
         symbol: card.symbol,
         label: card.label,
         tone: card.tone,
+        frequency: card.frequency,
         isFlipped: false,
         isMatched: false
       }
@@ -234,42 +479,45 @@ function buildLevelDeck(level) {
 }
 
 /* =========================================================
-   6. RENDER PRINCIPAL
+   7. RENDER
 ========================================================= */
 
 function showScreen(screenName) {
   state.screen = screenName;
 
-  dom.startScreen.classList.toggle("screen--active", screenName === "start");
-  dom.gameScreen.classList.toggle("screen--active", screenName === "game");
+  dom.startScreen?.classList.toggle("screen--active", screenName === "start");
+  dom.gameScreen?.classList.toggle("screen--active", screenName === "game");
 }
 
 function updateStartScreen() {
-  dom.startModeLabel.textContent = "Progresión por niveles";
-  dom.startGoalLabel.textContent = `Completar ${GAME_META.objectiveLevelsToWin} niveles`;
+  safeSetText(dom.startModeLabel, "Progresión por niveles");
+  safeSetText(dom.startGoalLabel, `Completar ${GAME_META.objectiveLevelsToWin} niveles`);
 }
 
 function updateHUD() {
   const level = getCurrentLevel();
+  const bestMoves = getBestScoreForLevel(level.id);
 
-  dom.levelValue.textContent = String(level.id);
-  dom.pairsFoundValue.textContent = String(state.pairsFound);
-  dom.pairsTotalValue.textContent = String(level.pairs);
-  dom.movesValue.textContent = String(state.moves);
-  dom.timeValue.textContent = formatTime(state.elapsedSeconds);
-  dom.livesValue.textContent = String(state.lives);
+  safeSetText(dom.levelValue, String(level.id));
+  safeSetText(dom.pairsFoundValue, String(state.pairsFound));
+  safeSetText(dom.pairsTotalValue, String(level.pairs));
+  safeSetText(dom.movesValue, String(state.moves));
+  safeSetText(dom.comboValue, `x${state.combo}`);
+  safeSetText(dom.timeValue, formatTime(state.elapsedSeconds));
+  safeSetText(dom.livesValue, String(state.lives));
+  safeSetText(dom.bestValue, bestMoves ? `${bestMoves} mov.` : "—");
 }
 
 function updateObjectivePanel() {
   const level = getCurrentLevel();
 
-  dom.objectiveTitle.textContent = `Encuentra todas las parejas del nivel ${level.id}`;
-  dom.objectiveDescription.textContent =
-    level.description ||
-    "Destapa cartas y encuentra todas las parejas musicales.";
+  safeSetText(dom.objectiveTitle, `Nivel ${level.id}: ${level.name}`);
+  safeSetText(dom.objectiveDescription, level.description);
 }
 
 function updateBoardStatus(message, tone = "") {
+  if (!dom.boardStatus) return;
+
   dom.boardStatus.textContent = message;
   dom.boardStatus.classList.remove("text-success", "text-warning", "text-danger");
 
@@ -279,6 +527,8 @@ function updateBoardStatus(message, tone = "") {
 }
 
 function renderLevelTrack() {
+  if (!dom.levelTrack) return;
+
   dom.levelTrack.innerHTML = "";
 
   LEVELS.forEach((level, index) => {
@@ -298,39 +548,66 @@ function renderLevelTrack() {
           ? "Actual"
           : "Pendiente";
 
+    const bestMoves = getBestScoreForLevel(level.id);
+    const bestText = bestMoves ? ` · Mejor ${bestMoves} mov.` : "";
+
     step.innerHTML = `
       <div class="level-step__top">
         <div class="level-step__badge">${level.id}</div>
         <span class="level-step__status">${status}</span>
       </div>
       <h4>${level.name}</h4>
-      <p>${level.pairs} parejas · ${level.lives} intentos</p>
+      <p>${level.pairs} parejas · ${level.lives} intentos${bestText}</p>
     `;
 
     dom.levelTrack.appendChild(step);
   });
 }
 
-function createCardElement(card) {
+function getBoardColumns(totalCards) {
+  if (totalCards <= 8) return 4;
+  if (totalCards === 10) return 5;
+  if (totalCards === 12) return window.innerWidth <= 520 ? 4 : 4;
+  return window.innerWidth <= 520 ? 4 : 4;
+}
+
+function updateBoardColumns() {
+  if (!dom.memoryBoard) return;
+
+  const totalCards = state.board.length;
+  const columns = getBoardColumns(totalCards);
+  dom.memoryBoard.style.setProperty("--board-columns", String(columns));
+}
+
+function createCardElement(card, index) {
   const wrapper = document.createElement("article");
   wrapper.className = "memory-card";
   wrapper.dataset.uid = card.uid;
+  wrapper.style.animationDelay = `${Math.min(index * 24, 240)}ms`;
 
   if (card.isFlipped) wrapper.classList.add("is-flipped");
   if (card.isMatched) wrapper.classList.add("is-matched");
   if (state.lockBoard) wrapper.classList.add("is-disabled");
 
+  const isUnavailable = card.isFlipped || card.isMatched || state.lockBoard;
+  const ariaLabel = card.isMatched
+    ? `Carta ${card.label}, pareja encontrada`
+    : card.isFlipped
+      ? `Carta ${card.label}, destapada`
+      : "Destapar carta";
+
   wrapper.innerHTML = `
     <button
       class="memory-card__button"
       type="button"
-      aria-label="Destapar carta ${card.label}"
+      aria-label="${ariaLabel}"
       data-card-id="${card.uid}"
+      ${isUnavailable ? "disabled" : ""}
     ></button>
 
     <div class="memory-card__inner">
       <div class="memory-card__face memory-card__front">
-        <div class="memory-card__front-icon">🎵</div>
+        <div class="memory-card__front-icon">♪</div>
       </div>
 
       <div class="memory-card__face memory-card__back">
@@ -345,12 +622,15 @@ function createCardElement(card) {
 }
 
 function renderBoard() {
+  if (!dom.memoryBoard) return;
+
   dom.memoryBoard.innerHTML = "";
 
-  state.board.forEach((card) => {
-    const cardElement = createCardElement(card);
-    dom.memoryBoard.appendChild(cardElement);
+  state.board.forEach((card, index) => {
+    dom.memoryBoard.appendChild(createCardElement(card, index));
   });
+
+  updateBoardColumns();
 }
 
 function renderAll() {
@@ -359,25 +639,29 @@ function renderAll() {
   updateObjectivePanel();
   renderLevelTrack();
   renderBoard();
+  updateMuteButton();
 }
 
 /* =========================================================
-   7. FLUJO DE JUEGO
+   8. FLUJO DE JUEGO
 ========================================================= */
 
 function resetRoundStateForLevel(level) {
+  state.previewToken += 1;
   state.board = buildLevelDeck(level);
   state.flippedCards = [];
   state.lockBoard = true;
   state.pairsFound = 0;
   state.moves = 0;
   state.lives = level.lives;
+  state.combo = 0;
+  state.bestCombo = 0;
   state.elapsedSeconds = 0;
   state.awaitingNextLevel = false;
 }
 
-async function previewBoard(level) {
-  updateBoardStatus("Observa bien las cartas...", "text-warning");
+async function previewBoard(level, token) {
+  updateBoardStatus("Mira las cartas. El juego te está dando ventaja, qué generoso.", "text-warning");
 
   state.board.forEach((card) => {
     card.isFlipped = true;
@@ -385,6 +669,7 @@ async function previewBoard(level) {
   renderBoard();
 
   await wait(level.previewMs);
+  if (token !== state.previewToken) return;
 
   state.board.forEach((card) => {
     if (!card.isMatched) {
@@ -402,14 +687,17 @@ async function startLevel(levelIndex = 0) {
   closeAllModals();
   clearTimer();
 
-  state.currentLevelIndex = levelIndex;
+  const safeLevelIndex = Math.max(0, Math.min(levelIndex, LEVELS.length - 1));
+  state.currentLevelIndex = safeLevelIndex;
   const level = getCurrentLevel();
 
   resetRoundStateForLevel(level);
   showScreen("game");
   renderAll();
+  playStartSound();
 
-  await previewBoard(level);
+  const token = state.previewToken;
+  await previewBoard(level, token);
 }
 
 function startGameFromBeginning() {
@@ -422,12 +710,15 @@ function goToMenu() {
   clearTimer();
   closeAllModals();
 
+  state.previewToken += 1;
   state.board = [];
   state.flippedCards = [];
   state.lockBoard = false;
   state.pairsFound = 0;
   state.moves = 0;
   state.lives = 0;
+  state.combo = 0;
+  state.bestCombo = 0;
   state.elapsedSeconds = 0;
   state.awaitingNextLevel = false;
 
@@ -454,6 +745,7 @@ async function handleCardFlip(cardUid) {
 
   card.isFlipped = true;
   state.flippedCards.push(card);
+  playCardSound(card);
   renderBoard();
 
   if (state.flippedCards.length === 1) {
@@ -464,6 +756,7 @@ async function handleCardFlip(cardUid) {
   state.moves += 1;
   updateHUD();
   state.lockBoard = true;
+  renderBoard();
 
   const [firstCard, secondCard] = state.flippedCards;
   const isMatch = firstCard.pairId === secondCard.pairId;
@@ -481,14 +774,20 @@ async function handleMatch(firstCard, secondCard) {
 
   state.flippedCards = [];
   state.pairsFound += 1;
+  state.combo += 1;
+  state.bestCombo = Math.max(state.bestCombo, state.combo);
 
   renderBoard();
   updateHUD();
-  updateBoardStatus("¡Pareja encontrada!", "text-success");
+  playMatchSound();
+
+  const comboText = state.combo >= 2 ? ` Combo x${state.combo}.` : "";
+  updateBoardStatus(`¡Pareja encontrada!${comboText}`, "text-success");
 
   await wait(520);
 
   state.lockBoard = false;
+  renderBoard();
 
   if (state.pairsFound === getCurrentLevel().pairs) {
     await handleLevelCompleted();
@@ -499,10 +798,12 @@ async function handleMatch(firstCard, secondCard) {
 
 async function handleMismatch(firstCard, secondCard) {
   state.lives -= 1;
+  state.combo = 0;
   updateHUD();
-  updateBoardStatus("No coinciden. Intenta recordarlas mejor.", "text-danger");
+  playMismatchSound();
+  updateBoardStatus("No coinciden. Tu memoria acaba de presentar una queja formal.", "text-danger");
 
-  await wait(850);
+  await wait(860);
 
   firstCard.isFlipped = false;
   secondCard.isFlipped = false;
@@ -515,7 +816,8 @@ async function handleMismatch(firstCard, secondCard) {
   }
 
   state.lockBoard = false;
-  updateBoardStatus("Sigue intentando.");
+  renderBoard();
+  updateBoardStatus("Sigue intentando. Todavía hay esperanza, técnicamente.");
 }
 
 async function handleLevelCompleted() {
@@ -524,19 +826,27 @@ async function handleLevelCompleted() {
   state.awaitingNextLevel = true;
 
   const level = getCurrentLevel();
+  const isNewBest = saveBestScoreForLevel(level.id, state.moves);
 
-  dom.levelWinText.textContent = `Encontraste todas las parejas de ${level.name}.`;
-  dom.levelWinMoves.textContent = String(state.moves);
-  dom.levelWinTime.textContent = formatTime(state.elapsedSeconds);
+  safeSetText(dom.levelWinText, `Encontraste todas las parejas de ${level.name}.${isNewBest ? " Nuevo récord, qué escándalo de eficiencia." : ""}`);
+  safeSetText(dom.levelWinMoves, String(state.moves));
+  safeSetText(dom.levelWinTime, formatTime(state.elapsedSeconds));
 
+  renderBoard();
   renderLevelTrack();
+  updateHUD();
+  playLevelWinSound();
+  launchConfetti(isNewBest ? 44 : 30);
   openModal(dom.levelWinModal);
 }
 
 async function handleGameOver() {
   clearTimer();
   state.lockBoard = true;
+  state.combo = 0;
 
+  renderBoard();
+  updateHUD();
   openModal(dom.gameOverModal);
 }
 
@@ -548,10 +858,14 @@ function openKeywordReward() {
   state.unlockedKeyword = true;
   state.gameCompleted = true;
 
-  dom.keywordValue.textContent = GAME_META.finalKeyword;
-  dom.keywordDescription.textContent =
-    "Guarda esta palabra para continuar en la aventura de Musi y abrir el siguiente paso.";
+  safeSetText(dom.keywordValue, GAME_META.finalKeyword);
+  safeSetText(
+    dom.keywordDescription,
+    "Guarda esta palabra para continuar en la aventura de Musi y abrir el siguiente paso. No la pierdas, que para eso sufriste cartas y sonidos."
+  );
 
+  playLevelWinSound();
+  launchConfetti(60);
   openModal(dom.keywordModal);
 }
 
@@ -573,7 +887,29 @@ function handleNextLevelFlow() {
 }
 
 /* =========================================================
-   8. EVENTOS UI
+   9. EFECTOS VISUALES
+========================================================= */
+
+function launchConfetti(amount = 34) {
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduceMotion) return;
+
+  for (let index = 0; index < amount; index += 1) {
+    const piece = document.createElement("span");
+    piece.className = "confetti-piece";
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.background = CONFETTI_COLORS[index % CONFETTI_COLORS.length];
+    piece.style.setProperty("--x", `${Math.random() * 180 - 90}px`);
+    piece.style.animationDelay = `${Math.random() * 180}ms`;
+    piece.style.animationDuration = `${850 + Math.random() * 540}ms`;
+
+    document.body.appendChild(piece);
+    window.setTimeout(() => piece.remove(), 1600);
+  }
+}
+
+/* =========================================================
+   10. EVENTOS UI
 ========================================================= */
 
 function handleBoardClick(event) {
@@ -585,44 +921,55 @@ function handleBoardClick(event) {
 }
 
 function bindMainEvents() {
-  dom.btnStartGame.addEventListener("click", () => {
+  dom.btnStartGame?.addEventListener("click", () => {
     startGameFromBeginning();
   });
 
-  dom.btnOpenLevels.addEventListener("click", () => {
-    showScreen("game");
-    startLevel(0);
+  dom.btnOpenLevels?.addEventListener("click", () => {
+    showToast("La ruta de niveles aparece al iniciar el juego. Dramático, pero funcional.");
+    startGameFromBeginning();
   });
 
-  dom.btnHowToPlay.addEventListener("click", () => {
+  dom.btnHowToPlay?.addEventListener("click", () => {
     openModal(dom.howToPlayModal);
   });
 
-  dom.btnRestartLevel.addEventListener("click", () => {
+  dom.btnMute?.addEventListener("click", () => {
+    state.muted = !state.muted;
+    writeStorage(STORAGE_KEYS.muted, state.muted);
+    updateMuteButton();
+    showToast(state.muted ? "Sonido desactivado." : "Sonido activado.");
+
+    if (!state.muted) {
+      playStartSound();
+    }
+  });
+
+  dom.btnRestartLevel?.addEventListener("click", () => {
     startLevel(state.currentLevelIndex);
   });
 
-  dom.btnBackToMenu.addEventListener("click", () => {
+  dom.btnBackToMenu?.addEventListener("click", () => {
     goToMenu();
   });
 
-  dom.memoryBoard.addEventListener("click", handleBoardClick);
+  dom.memoryBoard?.addEventListener("click", handleBoardClick);
 
-  dom.btnNextLevel.addEventListener("click", () => {
+  dom.btnNextLevel?.addEventListener("click", () => {
     handleNextLevelFlow();
   });
 
-  dom.btnKeywordContinue.addEventListener("click", () => {
+  dom.btnKeywordContinue?.addEventListener("click", () => {
     closeModal(dom.keywordModal);
     goToMenu();
   });
 
-  dom.btnRetryLevel.addEventListener("click", () => {
+  dom.btnRetryLevel?.addEventListener("click", () => {
     closeModal(dom.gameOverModal);
     startLevel(state.currentLevelIndex);
   });
 
-  dom.btnReturnMenuFromGameOver.addEventListener("click", () => {
+  dom.btnReturnMenuFromGameOver?.addEventListener("click", () => {
     closeModal(dom.gameOverModal);
     goToMenu();
   });
@@ -640,52 +987,20 @@ function bindMainEvents() {
       closeAllModals();
     }
   });
+
+  window.addEventListener("resize", () => {
+    updateBoardColumns();
+  });
 }
 
 /* =========================================================
-   9. ACCESIBILIDAD Y AJUSTE DINÁMICO
-========================================================= */
-
-function updateBoardColumns() {
-  const totalCards = state.board.length;
-
-  let columns = 4;
-  if (totalCards <= 8) columns = 4;
-  else if (totalCards === 10) columns = 5;
-  else if (totalCards === 12) columns = 4;
-  else if (totalCards >= 16) columns = 4;
-
-  dom.memoryBoard.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 118px))`;
-
-  if (window.innerWidth <= 760) {
-    if (totalCards === 10) {
-      dom.memoryBoard.style.gridTemplateColumns = `repeat(5, minmax(0, 82px))`;
-    } else {
-      dom.memoryBoard.style.gridTemplateColumns = `repeat(4, minmax(0, 82px))`;
-    }
-  }
-
-  if (window.innerWidth <= 560) {
-    if (totalCards === 10) {
-      dom.memoryBoard.style.gridTemplateColumns = `repeat(5, minmax(0, 1fr))`;
-    } else {
-      dom.memoryBoard.style.gridTemplateColumns = `repeat(4, minmax(0, 1fr))`;
-    }
-  }
-}
-
-const originalRenderBoard = renderBoard;
-renderBoard = function patchedRenderBoard() {
-  originalRenderBoard();
-  updateBoardColumns();
-};
-
-/* =========================================================
-   10. INIT
+   11. INIT
 ========================================================= */
 
 function init() {
+  loadLogo();
   updateStartScreen();
+  updateMuteButton();
   showScreen("start");
   bindMainEvents();
 }

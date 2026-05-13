@@ -2,70 +2,115 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1.0"
-  />
-  <title>Musi | Memoria Musical</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Musi · Memoria Musical | Musicala</title>
   <meta
     name="description"
-    content="Minijuego educativo de memoria musical con niveles, parejas sonoras y palabra clave de progreso."
+    content="Minijuego educativo de memoria musical de Musicala con cartas, sonidos, niveles, intentos y palabra clave de progreso."
   />
-  <meta name="theme-color" content="#ffd76a" />
+  <meta name="theme-color" content="#fff7fb" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800;900&display=swap"
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <div class="page-aura" aria-hidden="true">
+    <span class="aura aura--one"></span>
+    <span class="aura aura--two"></span>
+    <span class="aura aura--three"></span>
+    <span class="music-doodle doodle--one">♪</span>
+    <span class="music-doodle doodle--two">♫</span>
+    <span class="music-doodle doodle--three">♬</span>
+  </div>
+
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand">
-        <div class="brand__badge">🎵</div>
+      <div class="brand" aria-label="Musicala">
+        <div class="brand__logo-wrap">
+          <img
+            id="brandLogo"
+            class="brand__logo"
+            src="./logo.png"
+            alt="Logo Musicala"
+            data-logo
+            decoding="async"
+          />
+          <span class="brand__logo-fallback" aria-hidden="true">M</span>
+        </div>
+
         <div class="brand__text">
-          <p class="eyebrow">Musi · Viaje Sonoro</p>
+          <p class="eyebrow">Musicala · Minijuego</p>
           <h1>Memoria Musical</h1>
         </div>
       </div>
 
-      <button
-        id="btnHowToPlay"
-        class="icon-btn"
-        type="button"
-        aria-label="Ver instrucciones"
-      >
-        ?
-      </button>
+      <div class="topbar__actions" aria-label="Acciones del juego">
+        <button
+          id="btnMute"
+          class="icon-btn"
+          type="button"
+          aria-label="Activar o desactivar sonido"
+          title="Sonido"
+        >
+          🔊
+        </button>
+
+        <button
+          id="btnHowToPlay"
+          class="icon-btn"
+          type="button"
+          aria-label="Ver instrucciones"
+          title="Instrucciones"
+        >
+          ?
+        </button>
+      </div>
     </header>
 
     <main class="game-page">
-      <!-- PANTALLA DE INICIO -->
-      <section id="startScreen" class="screen screen--active">
-        <div class="hero-card">
-          <div class="hero-card__visual">
-            <div class="musi-avatar" aria-hidden="true">
-              <div class="musi-avatar__face">🎼</div>
+      <section id="startScreen" class="screen screen--active" aria-label="Pantalla de inicio">
+        <section class="hero-card">
+          <div class="hero-card__visual" aria-hidden="true">
+            <div class="musi-stage">
+              <div class="musi-orbit musi-orbit--outer"></div>
+              <div class="musi-orbit musi-orbit--inner"></div>
+
+              <div class="musi-avatar">
+                <img
+                  id="heroLogo"
+                  class="musi-avatar__logo"
+                  src="./logo.png"
+                  alt=""
+                  data-logo
+                  decoding="async"
+                />
+                <div class="musi-avatar__fallback">🎼</div>
+              </div>
+
               <span class="float-note note-1">♪</span>
               <span class="float-note note-2">♫</span>
-              <span class="float-note note-3">♬</span>
+              <span class="float-note note-3">♩</span>
+              <span class="float-note note-4">♬</span>
             </div>
           </div>
 
           <div class="hero-card__content">
-            <p class="section-tag">Minijuego de memoria</p>
-            <h2>Encuentra las parejas musicales</h2>
+            <p class="section-tag">Entrenamiento visual y auditivo</p>
+            <h2>Encuentra las parejas musicales antes de quedarte sin intentos</h2>
             <p class="hero-copy">
-              Destapa cartas, recuerda sus sonidos o símbolos y encuentra todas las parejas
-              para avanzar por los niveles. Cada meta superada te dará una
-              <strong>palabra clave</strong> para seguir en la aventura.
+              Destapa cartas, escucha sus sonidos, recuerda posiciones y completa los niveles.
+              Al superar la meta desbloqueas una <strong>palabra clave</strong> para continuar
+              la aventura de Musi. Pedagogía con estrellitas, porque al parecer aprender jugando
+              sí era una buena idea. ✨
             </p>
 
-            <div class="goal-box">
+            <div class="goal-box" aria-label="Resumen del reto">
               <div class="goal-box__item">
                 <span class="goal-box__label">Modo</span>
                 <strong id="startModeLabel">Progresión por niveles</strong>
@@ -74,49 +119,62 @@
                 <span class="goal-box__label">Objetivo</span>
                 <strong id="startGoalLabel">Completar 3 niveles</strong>
               </div>
+              <div class="goal-box__item">
+                <span class="goal-box__label">Sonido</span>
+                <strong>Notas generadas en vivo</strong>
+              </div>
             </div>
 
             <div class="start-actions">
               <button id="btnStartGame" class="btn btn--primary" type="button">
-                Jugar ahora
+                <span>Jugar ahora</span>
+                <span aria-hidden="true">▶</span>
               </button>
               <button id="btnOpenLevels" class="btn btn--secondary" type="button">
                 Ver niveles
               </button>
             </div>
           </div>
-        </div>
+        </section>
 
         <section class="panel preview-panel">
           <div class="panel__header">
-            <h3>Cómo funciona</h3>
+            <div>
+              <p class="section-tag section-tag--soft">Cómo funciona</p>
+              <h3>Un reto corto, claro y con más flow musical</h3>
+            </div>
           </div>
 
           <div class="feature-grid">
             <article class="feature-card">
               <span class="feature-card__icon">🎴</span>
               <h4>Destapa cartas</h4>
-              <p>Encuentra parejas iguales de símbolos, instrumentos o ritmos.</p>
+              <p>Encuentra parejas iguales de símbolos e instrumentos.</p>
+            </article>
+
+            <article class="feature-card">
+              <span class="feature-card__icon">🔊</span>
+              <h4>Escucha pistas</h4>
+              <p>Cada carta genera un sonido para reforzar memoria auditiva.</p>
             </article>
 
             <article class="feature-card">
               <span class="feature-card__icon">🧠</span>
-              <h4>Memoriza rápido</h4>
-              <p>Cada nivel aumenta el reto con más cartas y menos margen de error.</p>
+              <h4>Recuerda mejor</h4>
+              <p>Sube de nivel con más cartas, menos intentos y más concentración.</p>
             </article>
 
             <article class="feature-card">
               <span class="feature-card__icon">🔑</span>
               <h4>Gana la clave</h4>
-              <p>Al cumplir el objetivo del recorrido, desbloqueas una palabra clave.</p>
+              <p>Supera la meta y desbloquea la palabra secreta del recorrido.</p>
             </article>
           </div>
         </section>
       </section>
 
-      <!-- PANTALLA DE JUEGO -->
       <section id="gameScreen" class="screen" aria-label="Pantalla de juego">
-        <div class="hud-grid">
+        <section class="hud-grid" aria-label="Información de partida">
           <article class="hud-card hud-card--level">
             <span class="hud-card__label">Nivel</span>
             <strong id="levelValue">1</strong>
@@ -133,6 +191,11 @@
           </article>
 
           <article class="hud-card">
+            <span class="hud-card__label">Combo</span>
+            <strong id="comboValue">x0</strong>
+          </article>
+
+          <article class="hud-card">
             <span class="hud-card__label">Tiempo</span>
             <strong id="timeValue">00:00</strong>
           </article>
@@ -141,7 +204,12 @@
             <span class="hud-card__label">Intentos</span>
             <strong id="livesValue">8</strong>
           </article>
-        </div>
+
+          <article class="hud-card hud-card--best">
+            <span class="hud-card__label">Mejor</span>
+            <strong id="bestValue">—</strong>
+          </article>
+        </section>
 
         <section class="panel objective-panel">
           <div class="objective-panel__text">
@@ -165,8 +233,11 @@
 
         <section class="panel board-panel">
           <div class="panel__header panel__header--compact">
-            <h3>Tablero musical</h3>
-            <p id="boardStatus">Destapa dos cartas para comenzar.</p>
+            <div>
+              <h3>Tablero musical</h3>
+              <p id="boardStatus">Destapa dos cartas para comenzar.</p>
+            </div>
+            <div class="board-mini-help" aria-hidden="true">Memoria + oído + paciencia humana</div>
           </div>
 
           <div
@@ -174,25 +245,25 @@
             class="memory-board"
             role="grid"
             aria-label="Tablero de memoria musical"
-          >
-            <!-- Cartas generadas con JS -->
-          </div>
+          ></div>
         </section>
 
         <section class="panel progress-panel">
           <div class="panel__header panel__header--compact">
-            <h3>Ruta de progreso</h3>
+            <div>
+              <h3>Ruta de progreso</h3>
+              <p>Completa 3 niveles para revelar la palabra clave.</p>
+            </div>
           </div>
 
-          <div id="levelTrack" class="level-track" aria-label="Progreso de niveles">
-            <!-- JS -->
-          </div>
+          <div id="levelTrack" class="level-track" aria-label="Progreso de niveles"></div>
         </section>
       </section>
     </main>
   </div>
 
-  <!-- MODAL INSTRUCCIONES -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
   <div id="howToPlayModal" class="modal" aria-hidden="true">
     <div class="modal__backdrop" data-close-modal="howToPlayModal"></div>
     <div
@@ -217,7 +288,7 @@
         <div class="steps-list">
           <div class="step-item">
             <span class="step-item__number">1</span>
-            <p>Haz clic en una carta para destaparla.</p>
+            <p>Haz clic en una carta para destaparla y escuchar su sonido.</p>
           </div>
           <div class="step-item">
             <span class="step-item__number">2</span>
@@ -225,15 +296,15 @@
           </div>
           <div class="step-item">
             <span class="step-item__number">3</span>
-            <p>Si coinciden, se quedan descubiertas. Si no, se voltean otra vez.</p>
+            <p>Si coinciden, se quedan descubiertas y subes tu combo.</p>
           </div>
           <div class="step-item">
             <span class="step-item__number">4</span>
-            <p>Completa las parejas antes de quedarte sin intentos.</p>
+            <p>Si no coinciden, pierdes un intento y las cartas vuelven a ocultarse.</p>
           </div>
           <div class="step-item">
             <span class="step-item__number">5</span>
-            <p>Supera los niveles necesarios y reclama la palabra clave.</p>
+            <p>Completa los niveles necesarios y reclama la palabra clave.</p>
           </div>
         </div>
 
@@ -246,7 +317,6 @@
     </div>
   </div>
 
-  <!-- MODAL NIVEL SUPERADO -->
   <div id="levelWinModal" class="modal" aria-hidden="true">
     <div class="modal__backdrop"></div>
     <div
@@ -259,9 +329,7 @@
         <div class="celebration-icon">🌟</div>
         <p class="section-tag">Muy bien</p>
         <h2 id="levelWinTitle">¡Nivel completado!</h2>
-        <p id="levelWinText">
-          Encontraste todas las parejas musicales de este nivel.
-        </p>
+        <p id="levelWinText">Encontraste todas las parejas musicales de este nivel.</p>
 
         <div class="result-stats">
           <div class="result-stats__item">
@@ -283,7 +351,6 @@
     </div>
   </div>
 
-  <!-- MODAL PALABRA CLAVE -->
   <div id="keywordModal" class="modal" aria-hidden="true">
     <div class="modal__backdrop"></div>
     <div
@@ -298,9 +365,7 @@
         <h2 id="keywordTitle">¡Desbloqueaste la palabra clave!</h2>
         <p class="keyword-label">Tu palabra es:</p>
 
-        <div id="keywordValue" class="keyword-chip">
-          ARMONÍA
-        </div>
+        <div id="keywordValue" class="keyword-chip">ARMONÍA</div>
 
         <p id="keywordDescription" class="keyword-description">
           Guarda esta palabra para continuar en la aventura de Musi.
@@ -315,7 +380,6 @@
     </div>
   </div>
 
-  <!-- MODAL GAME OVER -->
   <div id="gameOverModal" class="modal" aria-hidden="true">
     <div class="modal__backdrop"></div>
     <div
@@ -329,7 +393,8 @@
         <p class="section-tag">Inténtalo otra vez</p>
         <h2 id="gameOverTitle">Se acabaron los intentos</h2>
         <p id="gameOverText">
-          No pasa nada. Hasta Musi se enreda a veces con tantas cartas.
+          No pasa nada. Hasta Musi se enreda con tantas cartas. La memoria humana,
+          ese sistema operativo sin actualizaciones automáticas.
         </p>
 
         <div class="modal__actions modal__actions--center">
@@ -344,6 +409,6 @@
     </div>
   </div>
 
-  <script src="game.js"></script>
+  <script src="./game.js"></script>
 </body>
 </html>
