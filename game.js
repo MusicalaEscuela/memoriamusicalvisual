@@ -30,7 +30,7 @@ const LEVELS = [
     pairs: 4,
     lives: 8,
     previewMs: 1800,
-    description: "Encuentra todas las parejas del primer eco. El juego empieza amable, porque todavía cree en la humanidad."
+    description: "Observa dónde está cada instrumento antes de que se oculten las cartas."
   },
   {
     id: 2,
@@ -38,7 +38,7 @@ const LEVELS = [
     pairs: 5,
     lives: 7,
     previewMs: 1450,
-    description: "Ahora hay más cartas. Escucha, observa y no confíes demasiado en tu memoria de pez artístico."
+    description: "Busca cinco parejas. Cada instrumento tiene un sonido que puedes usar como pista."
   },
   {
     id: 3,
@@ -54,7 +54,7 @@ const LEVELS = [
     pairs: 8,
     lives: 6,
     previewMs: 950,
-    description: "Nivel extra para valientes. Más cartas, menos margen y una pizca de caos pedagógico."
+    description: "Encuentra ocho parejas en el tablero más grande."
   }
 ];
 
@@ -83,7 +83,7 @@ const state = {
   screen: "start",
   currentLevelIndex: 0,
   unlockedKeyword: false,
-  gameCompleted: false,
+  practice: false,
 
   board: [],
   flippedCards: [],
@@ -97,7 +97,7 @@ const state = {
 
   elapsedSeconds: 0,
   timerIntervalId: null,
-  previewToken: 0,
+  roundToken: 0,
   awaitingNextLevel: false,
 
   muted: readBooleanFromStorage(STORAGE_KEYS.muted, false),
@@ -117,10 +117,13 @@ const dom = {
   startScreen: document.getElementById("startScreen"),
   gameScreen: document.getElementById("gameScreen"),
 
-  startModeLabel: document.getElementById("startModeLabel"),
-  startGoalLabel: document.getElementById("startGoalLabel"),
-
   btnStartGame: document.getElementById("btnStartGame"),
+  btnPractice: document.getElementById("btnPractice"),
+  btnBonusLevel: document.getElementById("btnBonusLevel"),
+  levelsModal: document.getElementById("levelsModal"),
+  menuLevelTrack: document.getElementById("menuLevelTrack"),
+  routeDescription: document.getElementById("routeDescription"),
+  pairProgress: document.getElementById("pairProgress"),
   btnOpenLevels: document.getElementById("btnOpenLevels"),
   btnHowToPlay: document.getElementById("btnHowToPlay"),
   btnMute: document.getElementById("btnMute"),
@@ -263,17 +266,24 @@ function showToast(message) {
 
 function openModal(modalElement) {
   if (!modalElement) return;
+  if (modalElement.classList.contains("is-open")) return;
+  modalElement.returnFocus = document.activeElement;
   modalElement.classList.add("is-open");
   modalElement.setAttribute("aria-hidden", "false");
+  document.querySelector(".app-shell").inert = true;
+  modalElement.querySelector("button")?.focus();
 }
 
 function closeModal(modalElement) {
-  if (!modalElement) return;
+  if (!modalElement?.classList.contains("is-open")) return;
   modalElement.classList.remove("is-open");
+  document.querySelector(".app-shell").inert = false;
+  modalElement.returnFocus?.focus({ preventScroll: true });
   modalElement.setAttribute("aria-hidden", "true");
 }
 
 function closeAllModals() {
+  closeModal(dom.levelsModal);
   closeModal(dom.howToPlayModal);
   closeModal(dom.levelWinModal);
   closeModal(dom.keywordModal);
@@ -489,11 +499,6 @@ function showScreen(screenName) {
   dom.gameScreen?.classList.toggle("screen--active", screenName === "game");
 }
 
-function updateStartScreen() {
-  safeSetText(dom.startModeLabel, "Progresión por niveles");
-  safeSetText(dom.startGoalLabel, `Completar ${GAME_META.objectiveLevelsToWin} niveles`);
-}
-
 function updateHUD() {
   const level = getCurrentLevel();
   const bestMoves = getBestScoreForLevel(level.id);
@@ -504,14 +509,20 @@ function updateHUD() {
   safeSetText(dom.movesValue, String(state.moves));
   safeSetText(dom.comboValue, `x${state.combo}`);
   safeSetText(dom.timeValue, formatTime(state.elapsedSeconds));
-  safeSetText(dom.livesValue, String(state.lives));
-  safeSetText(dom.bestValue, bestMoves ? `${bestMoves} mov.` : "—");
+  safeSetText(dom.livesValue, state.practice ? "∞" : String(state.lives));
+  dom.livesValue.setAttribute("aria-label", state.practice ? "Intentos ilimitados" : String(state.lives));
+  dom.pairProgress.max = level.pairs;
+  dom.pairProgress.value = state.pairsFound;
+  safeSetText(dom.routeDescription, state.practice
+    ? "Practica en los cuatro tableros a tu ritmo."
+    : "Completa 3 niveles para revelar la palabra clave.");
+  safeSetText(dom.bestValue, bestMoves && !state.practice ? `${bestMoves} mov.` : "—");
 }
 
 function updateObjectivePanel() {
   const level = getCurrentLevel();
 
-  safeSetText(dom.objectiveTitle, `Nivel ${level.id}: ${level.name}`);
+  safeSetText(dom.objectiveTitle, `${state.practice ? "Práctica" : "Nivel"} ${level.id} · ${level.name}`);
   safeSetText(dom.objectiveDescription, level.description);
 }
 
@@ -526,27 +537,23 @@ function updateBoardStatus(message, tone = "") {
   }
 }
 
-function renderLevelTrack() {
-  if (!dom.levelTrack) return;
-
-  dom.levelTrack.innerHTML = "";
+function renderLevelTrack(track = dom.levelTrack) {
+  const inGame = track === dom.levelTrack;
+  track.innerHTML = "";
 
   LEVELS.forEach((level, index) => {
     const step = document.createElement("article");
     step.className = "level-step";
 
-    if (index < state.currentLevelIndex) {
+    const isComplete = inGame && (index < state.currentLevelIndex || (index === state.currentLevelIndex && state.awaitingNextLevel));
+    const isCurrent = inGame && index === state.currentLevelIndex && !isComplete;
+    if (isComplete) {
       step.classList.add("is-complete");
-    } else if (index === state.currentLevelIndex) {
+    } else if (isCurrent) {
       step.classList.add("is-current");
     }
 
-    const status =
-      index < state.currentLevelIndex
-        ? "Superado"
-        : index === state.currentLevelIndex
-          ? "Actual"
-          : "Pendiente";
+    const status = isComplete ? "Superado" : isCurrent ? "Actual" : level.id === 4 ? "Extra" : "";
 
     const bestMoves = getBestScoreForLevel(level.id);
     const bestText = bestMoves ? ` · Mejor ${bestMoves} mov.` : "";
@@ -557,55 +564,27 @@ function renderLevelTrack() {
         <span class="level-step__status">${status}</span>
       </div>
       <h4>${level.name}</h4>
-      <p>${level.pairs} parejas · ${level.lives} intentos${bestText}</p>
+      <p>${level.pairs} parejas · ${inGame && state.practice ? "Sin límite" : `${level.lives} intentos`}${bestText}</p>
     `;
 
-    dom.levelTrack.appendChild(step);
+    track.appendChild(step);
   });
 }
 
-function getBoardColumns(totalCards) {
-  if (totalCards <= 8) return 4;
-  if (totalCards === 10) return 5;
-  if (totalCards === 12) return window.innerWidth <= 520 ? 4 : 4;
-  return window.innerWidth <= 520 ? 4 : 4;
-}
-
-function updateBoardColumns() {
-  if (!dom.memoryBoard) return;
-
-  const totalCards = state.board.length;
-  const columns = getBoardColumns(totalCards);
-  dom.memoryBoard.style.setProperty("--board-columns", String(columns));
-}
-
-function createCardElement(card, index) {
+function createCardElement(card) {
   const wrapper = document.createElement("article");
   wrapper.className = "memory-card";
   wrapper.dataset.uid = card.uid;
-  wrapper.style.animationDelay = `${Math.min(index * 24, 240)}ms`;
 
-  if (card.isFlipped) wrapper.classList.add("is-flipped");
-  if (card.isMatched) wrapper.classList.add("is-matched");
-  if (state.lockBoard) wrapper.classList.add("is-disabled");
-
-  const isUnavailable = card.isFlipped || card.isMatched || state.lockBoard;
-  const ariaLabel = card.isMatched
-    ? `Carta ${card.label}, pareja encontrada`
-    : card.isFlipped
-      ? `Carta ${card.label}, destapada`
-      : "Destapar carta";
 
   wrapper.innerHTML = `
     <button
       class="memory-card__button"
       type="button"
-      aria-label="${ariaLabel}"
       data-card-id="${card.uid}"
-      ${isUnavailable ? "disabled" : ""}
     ></button>
 
-    <div class="memory-card__inner">
+    <div class="memory-card__inner" aria-hidden="true">
       <div class="memory-card__face memory-card__front">
         <div class="memory-card__front-icon">♪</div>
       </div>
@@ -622,19 +601,27 @@ function createCardElement(card, index) {
 }
 
 function renderBoard() {
-  if (!dom.memoryBoard) return;
-
-  dom.memoryBoard.innerHTML = "";
+  const board = dom.memoryBoard;
+  if (!board.firstElementChild) {
+    board.replaceChildren(...state.board.map(createCardElement));
+    board.style.setProperty("--board-columns", state.board.length === 10 ? "5" : "4");
+  }
 
   state.board.forEach((card, index) => {
-    dom.memoryBoard.appendChild(createCardElement(card, index));
+    const wrapper = board.children[index];
+    const button = wrapper.firstElementChild;
+    wrapper.classList.toggle("is-flipped", card.isFlipped);
+    wrapper.classList.toggle("is-matched", card.isMatched);
+    wrapper.classList.toggle("is-disabled", state.lockBoard);
+    const label = card.isMatched
+      ? `${card.label}, pareja encontrada`
+      : card.isFlipped ? `${card.label}, destapada` : "Destapar carta";
+    button.setAttribute("aria-label", `Carta ${index + 1}. ${label}`);
+    button.setAttribute("aria-disabled", String(!canFlipCard(card)));
   });
-
-  updateBoardColumns();
 }
 
 function renderAll() {
-  updateStartScreen();
   updateHUD();
   updateObjectivePanel();
   renderLevelTrack();
@@ -647,8 +634,9 @@ function renderAll() {
 ========================================================= */
 
 function resetRoundStateForLevel(level) {
-  state.previewToken += 1;
+  state.roundToken += 1;
   state.board = buildLevelDeck(level);
+  dom.memoryBoard.replaceChildren();
   state.flippedCards = [];
   state.lockBoard = true;
   state.pairsFound = 0;
@@ -661,7 +649,7 @@ function resetRoundStateForLevel(level) {
 }
 
 async function previewBoard(level, token) {
-  updateBoardStatus("Mira las cartas. El juego te está dando ventaja, qué generoso.", "text-warning");
+  updateBoardStatus("Observa las cartas antes de que se oculten.", "text-warning");
 
   state.board.forEach((card) => {
     card.isFlipped = true;
@@ -669,7 +657,7 @@ async function previewBoard(level, token) {
   renderBoard();
 
   await wait(level.previewMs);
-  if (token !== state.previewToken) return;
+  if (token !== state.roundToken) return;
 
   state.board.forEach((card) => {
     if (!card.isMatched) {
@@ -693,16 +681,18 @@ async function startLevel(levelIndex = 0) {
 
   resetRoundStateForLevel(level);
   showScreen("game");
+  window.scrollTo({ top: 0, behavior: "instant" });
   renderAll();
+  dom.memoryBoard.querySelector("button")?.focus({ preventScroll: true });
   playStartSound();
 
-  const token = state.previewToken;
+  const token = state.roundToken;
   await previewBoard(level, token);
 }
 
-function startGameFromBeginning() {
+function startGameFromBeginning(practice = false) {
+  state.practice = practice;
   state.unlockedKeyword = false;
-  state.gameCompleted = false;
   startLevel(0);
 }
 
@@ -710,7 +700,7 @@ function goToMenu() {
   clearTimer();
   closeAllModals();
 
-  state.previewToken += 1;
+  state.roundToken += 1;
   state.board = [];
   state.flippedCards = [];
   state.lockBoard = false;
@@ -722,8 +712,8 @@ function goToMenu() {
   state.elapsedSeconds = 0;
   state.awaitingNextLevel = false;
 
-  updateStartScreen();
   showScreen("start");
+  dom.btnStartGame.focus();
 }
 
 function getCardByUid(uid) {
@@ -784,26 +774,28 @@ async function handleMatch(firstCard, secondCard) {
   const comboText = state.combo >= 2 ? ` Combo x${state.combo}.` : "";
   updateBoardStatus(`¡Pareja encontrada!${comboText}`, "text-success");
 
-  await wait(520);
+  const token = state.roundToken;
+  await wait(360);
+  if (token !== state.roundToken) return;
 
   state.lockBoard = false;
   renderBoard();
 
   if (state.pairsFound === getCurrentLevel().pairs) {
     await handleLevelCompleted();
-  } else {
-    updateBoardStatus("Muy bien. Sigue buscando.");
   }
 }
 
 async function handleMismatch(firstCard, secondCard) {
-  state.lives -= 1;
+  if (!state.practice) state.lives -= 1;
   state.combo = 0;
   updateHUD();
   playMismatchSound();
-  updateBoardStatus("No coinciden. Tu memoria acaba de presentar una queja formal.", "text-danger");
+  updateBoardStatus("Estas cartas son distintas.", "text-danger");
 
-  await wait(860);
+  const token = state.roundToken;
+  await wait(1050);
+  if (token !== state.roundToken) return;
 
   firstCard.isFlipped = false;
   secondCard.isFlipped = false;
@@ -817,7 +809,7 @@ async function handleMismatch(firstCard, secondCard) {
 
   state.lockBoard = false;
   renderBoard();
-  updateBoardStatus("Sigue intentando. Todavía hay esperanza, técnicamente.");
+  updateBoardStatus("Elige otra carta para seguir.");
 }
 
 async function handleLevelCompleted() {
@@ -826,9 +818,13 @@ async function handleLevelCompleted() {
   state.awaitingNextLevel = true;
 
   const level = getCurrentLevel();
-  const isNewBest = saveBestScoreForLevel(level.id, state.moves);
+  const isNewBest = !state.practice && saveBestScoreForLevel(level.id, state.moves);
+  const nextLabel = !state.practice && shouldUnlockKeywordAfterLevel() && !state.unlockedKeyword
+    ? "Ver palabra clave"
+    : level.id === LEVELS.length ? "Volver al inicio" : "Siguiente nivel";
+  safeSetText(dom.btnNextLevel, nextLabel);
 
-  safeSetText(dom.levelWinText, `Encontraste todas las parejas de ${level.name}.${isNewBest ? " Nuevo récord, qué escándalo de eficiencia." : ""}`);
+  safeSetText(dom.levelWinText, `Encontraste todas las parejas de ${level.name}.${isNewBest ? " ¡Nuevo récord!" : ""}`);
   safeSetText(dom.levelWinMoves, String(state.moves));
   safeSetText(dom.levelWinTime, formatTime(state.elapsedSeconds));
 
@@ -856,12 +852,11 @@ function shouldUnlockKeywordAfterLevel() {
 
 function openKeywordReward() {
   state.unlockedKeyword = true;
-  state.gameCompleted = true;
 
   safeSetText(dom.keywordValue, GAME_META.finalKeyword);
   safeSetText(
     dom.keywordDescription,
-    "Guarda esta palabra para continuar en la aventura de Musi y abrir el siguiente paso. No la pierdas, que para eso sufriste cartas y sonidos."
+    "Guarda esta palabra para continuar en la aventura de Musi."
   );
 
   playLevelWinSound();
@@ -872,7 +867,7 @@ function openKeywordReward() {
 function handleNextLevelFlow() {
   closeModal(dom.levelWinModal);
 
-  if (shouldUnlockKeywordAfterLevel() && !state.unlockedKeyword) {
+  if (!state.practice && shouldUnlockKeywordAfterLevel() && !state.unlockedKeyword) {
     openKeywordReward();
     return;
   }
@@ -882,7 +877,7 @@ function handleNextLevelFlow() {
   if (nextLevelIndex < LEVELS.length) {
     startLevel(nextLevelIndex);
   } else {
-    openKeywordReward();
+    goToMenu();
   }
 }
 
@@ -926,9 +921,12 @@ function bindMainEvents() {
   });
 
   dom.btnOpenLevels?.addEventListener("click", () => {
-    showToast("La ruta de niveles aparece al iniciar el juego. Dramático, pero funcional.");
-    startGameFromBeginning();
+    renderLevelTrack(dom.menuLevelTrack);
+    openModal(dom.levelsModal);
   });
+
+  dom.btnPractice.addEventListener("click", () => startGameFromBeginning(true));
+  dom.btnBonusLevel.addEventListener("click", () => startLevel(LEVELS.length - 1));
 
   dom.btnHowToPlay?.addEventListener("click", () => {
     openModal(dom.howToPlayModal);
@@ -984,13 +982,11 @@ function bindMainEvents() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      closeAllModals();
+      closeModal(dom.howToPlayModal);
+      closeModal(dom.levelsModal);
     }
   });
 
-  window.addEventListener("resize", () => {
-    updateBoardColumns();
-  });
 }
 
 /* =========================================================
@@ -999,7 +995,6 @@ function bindMainEvents() {
 
 function init() {
   loadLogo();
-  updateStartScreen();
   updateMuteButton();
   showScreen("start");
   bindMainEvents();

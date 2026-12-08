@@ -101,35 +101,16 @@
           </div>
 
           <div class="hero-card__content">
-            <p class="section-tag">Entrenamiento visual y auditivo</p>
-            <h2>Encuentra las parejas musicales antes de quedarte sin intentos</h2>
-            <p class="hero-copy">
-              Destapa cartas, escucha sus sonidos, recuerda posiciones y completa los niveles.
-              Al superar la meta desbloqueas una <strong>palabra clave</strong> para continuar
-              la aventura de Musi. Pedagogía con estrellitas, porque al parecer aprender jugando
-              sí era una buena idea. ✨
-            </p>
-
-            <div class="goal-box" aria-label="Resumen del reto">
-              <div class="goal-box__item">
-                <span class="goal-box__label">Modo</span>
-                <strong id="startModeLabel">Progresión por niveles</strong>
-              </div>
-              <div class="goal-box__item">
-                <span class="goal-box__label">Objetivo</span>
-                <strong id="startGoalLabel">Completar 3 niveles</strong>
-              </div>
-              <div class="goal-box__item">
-                <span class="goal-box__label">Sonido</span>
-                <strong>Notas generadas en vivo</strong>
-              </div>
-            </div>
+            <p class="section-tag">Juego de memoria</p>
+            <h2>Encuentra las parejas musicales</h2>
+            <p class="hero-copy">Destapa las cartas y recuerda dónde viste cada instrumento. Supera tres niveles del reto para descubrir la palabra clave de Musi.</p>
 
             <div class="start-actions">
               <button id="btnStartGame" class="btn btn--primary" type="button">
-                <span>Jugar ahora</span>
+                <span>Jugar el reto</span>
                 <span aria-hidden="true">▶</span>
               </button>
+              <button id="btnPractice" class="btn btn--secondary" type="button">Practicar sin límite</button>
               <button id="btnOpenLevels" class="btn btn--secondary" type="button">
                 Ver niveles
               </button>
@@ -137,40 +118,7 @@
           </div>
         </section>
 
-        <section class="panel preview-panel">
-          <div class="panel__header">
-            <div>
-              <p class="section-tag section-tag--soft">Cómo funciona</p>
-              <h3>Un reto corto, claro y con más flow musical</h3>
-            </div>
-          </div>
 
-          <div class="feature-grid">
-            <article class="feature-card">
-              <span class="feature-card__icon">🎴</span>
-              <h4>Destapa cartas</h4>
-              <p>Encuentra parejas iguales de símbolos e instrumentos.</p>
-            </article>
-
-            <article class="feature-card">
-              <span class="feature-card__icon">🔊</span>
-              <h4>Escucha pistas</h4>
-              <p>Cada carta genera un sonido para reforzar memoria auditiva.</p>
-            </article>
-
-            <article class="feature-card">
-              <span class="feature-card__icon">🧠</span>
-              <h4>Recuerda mejor</h4>
-              <p>Sube de nivel con más cartas, menos intentos y más concentración.</p>
-            </article>
-
-            <article class="feature-card">
-              <span class="feature-card__icon">🔑</span>
-              <h4>Gana la clave</h4>
-              <p>Supera la meta y desbloquea la palabra secreta del recorrido.</p>
-            </article>
-          </div>
-        </section>
       </section>
 
       <section id="gameScreen" class="screen" aria-label="Pantalla de juego">
@@ -211,6 +159,24 @@
           </article>
         </section>
 
+        <section class="panel board-panel">
+          <div class="panel__header panel__header--compact">
+            <div>
+              <h3>Tablero musical</h3>
+              <p id="boardStatus" role="status">Destapa dos cartas para comenzar.</p>
+            </div>
+
+          </div>
+
+          <progress id="pairProgress" class="pair-progress" value="0" max="4" aria-label="Parejas encontradas"></progress>
+          <div
+            id="memoryBoard"
+            class="memory-board"
+            role="group"
+            aria-label="Tablero de memoria musical"
+          ></div>
+        </section>
+
         <section class="panel objective-panel">
           <div class="objective-panel__text">
             <p class="section-tag">Meta actual</p>
@@ -231,28 +197,11 @@
           </div>
         </section>
 
-        <section class="panel board-panel">
-          <div class="panel__header panel__header--compact">
-            <div>
-              <h3>Tablero musical</h3>
-              <p id="boardStatus">Destapa dos cartas para comenzar.</p>
-            </div>
-            <div class="board-mini-help" aria-hidden="true">Memoria + oído + paciencia humana</div>
-          </div>
-
-          <div
-            id="memoryBoard"
-            class="memory-board"
-            role="grid"
-            aria-label="Tablero de memoria musical"
-          ></div>
-        </section>
-
         <section class="panel progress-panel">
           <div class="panel__header panel__header--compact">
             <div>
               <h3>Ruta de progreso</h3>
-              <p>Completa 3 niveles para revelar la palabra clave.</p>
+              <p id="routeDescription">Completa 3 niveles para revelar la palabra clave.</p>
             </div>
           </div>
 
@@ -263,6 +212,20 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="levelsModal" class="modal" aria-hidden="true">
+    <div class="modal__backdrop" data-close-modal="levelsModal"></div>
+    <div class="modal__dialog modal__dialog--medium" role="dialog" aria-modal="true" aria-labelledby="levelsTitle">
+      <div class="modal__content">
+        <h2 id="levelsTitle">Niveles del reto</h2>
+        <p>Supera los tres primeros para desbloquear la palabra clave y el nivel extra.</p>
+        <div id="menuLevelTrack" class="level-track"></div>
+        <div class="modal__actions">
+          <button class="btn btn--primary" type="button" data-close-modal="levelsModal">Volver al inicio</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="howToPlayModal" class="modal" aria-hidden="true">
     <div class="modal__backdrop" data-close-modal="howToPlayModal"></div>
@@ -300,7 +263,7 @@
           </div>
           <div class="step-item">
             <span class="step-item__number">4</span>
-            <p>Si no coinciden, pierdes un intento y las cartas vuelven a ocultarse.</p>
+            <p>Si son distintas, se vuelven a ocultar. En el reto, esto consume un intento.</p>
           </div>
           <div class="step-item">
             <span class="step-item__number">5</span>
@@ -372,6 +335,7 @@
         </p>
 
         <div class="modal__actions modal__actions--center">
+          <button id="btnBonusLevel" class="btn btn--secondary" type="button">Jugar nivel extra</button>
           <button id="btnKeywordContinue" class="btn btn--primary" type="button">
             Continuar
           </button>
@@ -393,8 +357,7 @@
         <p class="section-tag">Inténtalo otra vez</p>
         <h2 id="gameOverTitle">Se acabaron los intentos</h2>
         <p id="gameOverText">
-          No pasa nada. Hasta Musi se enreda con tantas cartas. La memoria humana,
-          ese sistema operativo sin actualizaciones automáticas.
+Puedes volver a intentar este nivel o practicar desde el inicio sin límite de intentos.
         </p>
 
         <div class="modal__actions modal__actions--center">

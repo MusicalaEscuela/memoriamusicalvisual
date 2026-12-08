@@ -1802,3 +1802,171 @@ strong {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* Portada y tablero */
+:root {
+  --text-muted: #5e6b87;
+  --success: #167653;
+  --warning: #8a5600;
+  --danger: #ae3050;
+}
+
+.hero-card__content h2 {
+  max-width: 13ch;
+}
+
+.start-actions .btn--primary,
+.hud-card--level {
+  background: linear-gradient(125deg, #4925a9, #8a337e);
+}
+
+.board-panel .panel__header {
+  margin-bottom: 10px;
+}
+
+.pair-progress {
+  display: block;
+  width: min(100%, 620px);
+  height: 8px;
+  margin: 0 auto 16px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #eae2fa;
+  accent-color: #6835bc;
+}
+
+.pair-progress::-webkit-progress-bar { background: #eae2fa; }
+.pair-progress::-webkit-progress-value { background: #6835bc; }
+.pair-progress::-moz-progress-bar { background: #6835bc; }
+
+.memory-board {
+  max-width: 620px;
+  grid-template-columns: repeat(var(--board-columns), minmax(0, 1fr));
+}
+
+.memory-card__front {
+  background: linear-gradient(145deg, #4925a9, #8a337e);
+}
+
+.memory-card__front::after {
+  content: none;
+}
+
+.memory-card__front-icon {
+  width: 65%;
+  font-size: clamp(1.7rem, 6vw, 3.25rem);
+}
+
+.memory-card__back {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.memory-card__symbol {
+  width: auto;
+  aspect-ratio: auto;
+  background: none;
+  box-shadow: none;
+}
+
+.memory-card.is-matched .memory-card__back {
+  border: 2px solid #2e9d75;
+  background: #e6f9ee;
+}
+
+.memory-card.is-matched .memory-card__back::after {
+  content: "✓";
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  color: #167653;
+  font-weight: 900;
+}
+
+.memory-card__button:focus-visible {
+  outline: 3px solid #301763;
+  outline-offset: 2px;
+}
+
+.level-step__status:empty {
+  display: none;
+}
+
+#menuLevelTrack {
+  margin-top: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .hero-card__visual {
+    min-height: 160px;
+  }
+
+  .musi-stage {
+    width: min(200px, 55vw);
+  }
+
+  .hud-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .hud-card {
+    min-height: 48px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 7px;
+    border-radius: 12px;
+  }
+
+  .hud-card__label {
+    font-size: clamp(0.58rem, 1.8vw, 0.71rem);
+    letter-spacing: 0;
+  }
+
+  .hud-card strong {
+    font-size: 1.22rem;
+  }
+
+  .hud-card--best strong {
+    font-size: 1rem;
+  }
+
+  .board-panel {
+    padding: 10px;
+  }
+
+  .memory-card {
+    min-height: 68px;
+    aspect-ratio: 0.9;
+  }
+
+  .memory-card__face {
+    padding: 4px 1px;
+    gap: 2px;
+  }
+
+  .memory-card__inner,
+  .memory-card__button {
+    border-radius: 12px;
+  }
+
+  .memory-card__symbol {
+    font-size: clamp(1.27rem, 5vw, 2.3rem);
+  }
+
+  .memory-card__label {
+    font-size: clamp(0.57rem, 2.6vw, 0.75rem);
+  }
+
+  .objective-panel__actions .btn {
+    width: auto;
+  }
+}
+
+@media (max-width: 400px) {
+  .level-step {
+    padding: 10px;
+  }
+}
