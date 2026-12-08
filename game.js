@@ -29,7 +29,7 @@ const LEVELS = [
     name: "Primer eco",
     pairs: 4,
     lives: 8,
-    previewMs: 1800,
+    previewMs: 3000,
     description: "Observa dónde está cada instrumento antes de que se oculten las cartas."
   },
   {
@@ -37,7 +37,7 @@ const LEVELS = [
     name: "Ritmo en marcha",
     pairs: 5,
     lives: 7,
-    previewMs: 1450,
+    previewMs: 2500,
     description: "Busca cinco parejas. Cada instrumento tiene un sonido que puedes usar como pista."
   },
   {
@@ -45,7 +45,7 @@ const LEVELS = [
     name: "Clave secreta",
     pairs: 6,
     lives: 7,
-    previewMs: 1150,
+    previewMs: 2200,
     description: "Completa este nivel para desbloquear la palabra clave del recorrido musical."
   },
   {
@@ -53,9 +53,23 @@ const LEVELS = [
     name: "Gran ensayo",
     pairs: 8,
     lives: 6,
-    previewMs: 950,
+    previewMs: 2000,
     description: "Encuentra ocho parejas en el tablero más grande."
   }
+];
+
+const SPECIAL_LEVELS = {
+  daily: { id: 1, name: "Reto diario", pairs: 6, previewMs: 2800 },
+  ear: { id: 1, name: "Parejas de oído", pairs: 4 },
+  duel: { id: 1, name: "Duelo local", pairs: 7, previewMs: 3000 }
+};
+
+const MEDALS = [
+  { id: "precision", name: "Puntería", hint: "Completa un tablero individual sin errores." },
+  { id: "streak", name: "En racha", hint: "Encuentra cuatro parejas seguidas." },
+  { id: "daily", name: "Al día", hint: "Completa un reto diario." },
+  { id: "ear", name: "Buen oído", hint: "Completa un tablero de oído." },
+  { id: "duel", name: "A dúo", hint: "Termina un duelo en el mismo dispositivo." }
 ];
 
 const CARD_LIBRARY = [
@@ -84,6 +98,13 @@ const state = {
   currentLevelIndex: 0,
   unlockedKeyword: false,
   practice: false,
+  mode: "classic",
+  dailyDate: "",
+  turn: 0,
+  duelPoints: [0, 0],
+  lastHeard: null,
+  medals: new Set(readGameData("musicalaMemoryMedals", [])),
+  dailyRecords: readGameData("musicalaMemoryDaily", {}),
 
   board: [],
   flippedCards: [],
@@ -97,6 +118,7 @@ const state = {
 
   elapsedSeconds: 0,
   timerIntervalId: null,
+  timerStartedAt: null,
   roundToken: 0,
   awaitingNextLevel: false,
 
@@ -112,7 +134,6 @@ const state = {
 const dom = {
   logoImages: document.querySelectorAll("[data-logo]"),
   brandLogo: document.getElementById("brandLogo"),
-  heroLogo: document.getElementById("heroLogo"),
 
   startScreen: document.getElementById("startScreen"),
   gameScreen: document.getElementById("gameScreen"),
@@ -143,6 +164,7 @@ const dom = {
   btnRestartLevel: document.getElementById("btnRestartLevel"),
   btnBackToMenu: document.getElementById("btnBackToMenu"),
 
+  roundFeedback: document.getElementById("roundFeedback"),
   boardStatus: document.getElementById("boardStatus"),
   memoryBoard: document.getElementById("memoryBoard"),
   levelTrack: document.getElementById("levelTrack"),
@@ -210,15 +232,131 @@ function saveBestScoreForLevel(levelId, moves) {
   return false;
 }
 
-function getCurrentLevel() {
-  return LEVELS[state.currentLevelIndex] || LEVELS[0];
+function readGameData(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(fallback)) return Array.isArray(value) ? value : fallback;
+    return value && typeof value === "object" && !Array.isArray(value) ? value : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
-function shuffleArray(items) {
+function currentDailyDate() {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts();
+  return ["year", "month", "day"].map(type => parts.find(part => part.type === type).value).join("-");
+}
+
+function dailyRandom(date) {
+  let seed = Number(date.replaceAll("-", ""));
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+function startSpecialMode(mode) {
+  state.mode = mode;
+  state.practice = true;
+  if (mode === "daily") state.dailyDate = currentDailyDate();
+  if (mode === "ear" && !getAudioContext()) {
+    showToast("Tu dispositivo no pudo iniciar el audio.");
+    return;
+  }
+  startLevel(0);
+}
+
+function saveDailyRecord() {
+  const best = state.dailyRecords[state.dailyDate];
+  const moves = state.moves;
+  const seconds = state.elapsedSeconds;
+  if (best && (best.moves < moves || (best.moves === moves && best.seconds <= seconds))) {
+    return false;
+  }
+  state.dailyRecords[state.dailyDate] = { moves, seconds };
+  const recent = Object.entries(state.dailyRecords).sort(([a], [b]) => b.localeCompare(a)).slice(0, 90);
+  state.dailyRecords = Object.fromEntries(recent);
+  writeStorage("musicalaMemoryDaily", JSON.stringify(state.dailyRecords));
+  return true;
+}
+
+function updateModeCards() {
+  const today = currentDailyDate();
+  const best = state.dailyRecords[today];
+  safeSetText(document.getElementById("dailySummary"), best
+    ? `Tu marca de hoy · ${best.moves} mov. · ${formatTime(best.seconds)}`
+    : "Un tablero para todos cada día");
+  const count = MEDALS.filter(medal => state.medals.has(medal.id)).length;
+  safeSetText(document.getElementById("medalSummary"), `${count} de ${MEDALS.length} desbloqueadas`);
+}
+
+function awardMedals() {
+  const achieved = {
+    precision: state.mode !== "duel" && state.moves === state.pairsFound,
+    streak: state.mode !== "duel" && state.bestCombo >= 4,
+    daily: state.mode === "daily",
+    ear: state.mode === "ear",
+    duel: state.mode === "duel"
+  };
+  const earned = MEDALS.filter(medal => achieved[medal.id] && !state.medals.has(medal.id));
+  if (earned.length) {
+    earned.forEach(medal => state.medals.add(medal.id));
+    writeStorage("musicalaMemoryMedals", JSON.stringify([...state.medals]));
+  }
+  return earned.map(medal => medal.name);
+}
+
+function showMedals() {
+  const list = document.getElementById("medalList");
+  list.replaceChildren(...MEDALS.map(medal => {
+    const item = document.createElement("li");
+    const unlocked = state.medals.has(medal.id);
+    item.classList.toggle("is-earned", unlocked);
+    const title = document.createElement("strong");
+    title.textContent = medal.name;
+    const status = document.createElement("small");
+    status.textContent = unlocked ? "Desbloqueada" : medal.hint;
+    item.append(title, status);
+    return item;
+  }));
+  openModal(document.getElementById("medalsModal"));
+}
+
+async function shareDailyResult() {
+  const best = state.dailyRecords[state.dailyDate];
+  if (!best) return;
+  const text = `🎵 Memoria Musical · ${state.dailyDate}\n${best.moves} movimientos · ${formatTime(best.seconds)}\nhttps://musicalaescuela.github.io/memoriamusicalvisual/`;
+  if (location.hostname === "appassets.androidplatform.net") {
+    location.href = `musicala-share://daily?text=${encodeURIComponent(text)}`;
+    return;
+  }
+  try {
+    if (navigator.share) {
+      await navigator.share({ text });
+      return;
+    }
+    await navigator.clipboard.writeText(text);
+    showToast("Marca copiada.");
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    const field = document.getElementById("shareText");
+    field.value = text;
+    field.hidden = false;
+    field.select();
+  }
+}
+
+function getCurrentLevel() {
+  return SPECIAL_LEVELS[state.mode] ?? LEVELS[state.currentLevelIndex] ?? LEVELS[0];
+}
+
+function shuffleArray(items, random = Math.random) {
   const array = [...items];
 
   for (let i = array.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [array[i], array[j]] = [array[j], array[i]];
   }
 
@@ -237,19 +375,27 @@ function wait(ms) {
 }
 
 function clearTimer() {
-  if (state.timerIntervalId) {
-    clearInterval(state.timerIntervalId);
-    state.timerIntervalId = null;
-  }
+  if (state.timerIntervalId === null) return;
+  clearInterval(state.timerIntervalId);
+  state.timerIntervalId = null;
+  updateElapsed();
+  state.timerStartedAt = null;
 }
 
 function startTimer() {
   clearTimer();
 
+  state.timerStartedAt = performance.now();
   state.timerIntervalId = setInterval(() => {
-    state.elapsedSeconds += 1;
-    updateHUD();
-  }, 1000);
+    updateElapsed();
+    safeSetText(dom.timeValue, formatTime(state.elapsedSeconds));
+  }, 250);
+}
+
+function updateElapsed() {
+  if (state.timerStartedAt !== null) {
+    state.elapsedSeconds = Math.floor((performance.now() - state.timerStartedAt) / 1000);
+  }
 }
 
 function showToast(message) {
@@ -283,6 +429,7 @@ function closeModal(modalElement) {
 }
 
 function closeAllModals() {
+  closeModal(document.getElementById("medalsModal"));
   closeModal(dom.levelsModal);
   closeModal(dom.howToPlayModal);
   closeModal(dom.levelWinModal);
@@ -344,16 +491,18 @@ function loadLogo() {
 function updateMuteButton() {
   if (!dom.btnMute) return;
 
-  dom.btnMute.textContent = state.muted ? "🔇" : "🔊";
-  dom.btnMute.setAttribute("aria-pressed", String(!state.muted));
+  const earMode = state.screen === "game" && state.mode === "ear";
+  const muted = state.muted && !earMode;
+  dom.btnMute.disabled = earMode;
+  dom.btnMute.textContent = muted ? "🔇" : "🔊";
+  dom.btnMute.setAttribute("aria-pressed", String(!muted));
   dom.btnMute.setAttribute(
     "aria-label",
-    state.muted ? "Activar sonido" : "Desactivar sonido"
+    earMode ? "Sonido requerido en modo de oído" : muted ? "Activar sonido" : "Desactivar sonido"
   );
 }
 
 function getAudioContext() {
-  if (state.muted) return null;
 
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) return null;
@@ -370,12 +519,12 @@ function getAudioContext() {
 }
 
 function playTone(frequency, options = {}) {
-  if (state.muted) return;
+  if (state.muted && !(state.mode === "ear" && state.screen === "game")) return;
 
   const audioContext = getAudioContext();
   if (!audioContext) return;
 
-  const now = audioContext.currentTime;
+  const now = audioContext.currentTime + (options.delay ?? 0);
   const duration = options.duration ?? 0.22;
   const type = options.type ?? "sine";
   const volume = options.volume ?? 0.05;
@@ -404,19 +553,6 @@ function playCardSound(card) {
     duration: 0.24,
     type: "triangle",
     volume: 0.052
-  });
-}
-
-function playMatchSound() {
-  const notes = [523.25, 659.25, 783.99];
-  notes.forEach((frequency, index) => {
-    window.setTimeout(() => {
-      playTone(frequency, {
-        duration: 0.18,
-        type: "sine",
-        volume: 0.052
-      });
-    }, index * 92);
   });
 }
 
@@ -456,7 +592,9 @@ function playStartSound() {
 ========================================================= */
 
 function buildLevelDeck(level) {
-  const selectedBaseCards = shuffleArray(CARD_LIBRARY).slice(0, level.pairs);
+  const random = state.mode === "daily" ? dailyRandom(state.dailyDate) : Math.random;
+  const library = state.mode === "ear" ? CARD_LIBRARY.slice(0, 7) : CARD_LIBRARY;
+  const selectedBaseCards = shuffleArray(library, random).slice(0, level.pairs);
 
   const duplicatedCards = selectedBaseCards.flatMap((card, index) => {
     const pairId = `${card.id}-${index}`;
@@ -485,7 +623,7 @@ function buildLevelDeck(level) {
     ];
   });
 
-  return shuffleArray(duplicatedCards);
+  return shuffleArray(duplicatedCards, random);
 }
 
 /* =========================================================
@@ -501,7 +639,8 @@ function showScreen(screenName) {
 
 function updateHUD() {
   const level = getCurrentLevel();
-  const bestMoves = getBestScoreForLevel(level.id);
+  const bestMoves = state.mode === "classic" && !state.practice ? getBestScoreForLevel(level.id) : null;
+  const dailyBest = state.mode === "daily" ? state.dailyRecords[state.dailyDate] : null;
 
   safeSetText(dom.levelValue, String(level.id));
   safeSetText(dom.pairsFoundValue, String(state.pairsFound));
@@ -516,14 +655,35 @@ function updateHUD() {
   safeSetText(dom.routeDescription, state.practice
     ? "Practica en los cuatro tableros a tu ritmo."
     : "Completa 3 niveles para revelar la palabra clave.");
-  safeSetText(dom.bestValue, bestMoves && !state.practice ? `${bestMoves} mov.` : "—");
+  safeSetText(dom.bestValue, dailyBest ? `${dailyBest.moves} mov.` : bestMoves ? `${bestMoves} mov.` : "—");
+  const duelScore = document.getElementById("duelScore");
+  duelScore.hidden = state.mode !== "duel";
+  duelScore.textContent = state.mode === "duel"
+    ? `Turno de J${state.turn + 1} · J1 ${state.duelPoints[0]} — J2 ${state.duelPoints[1]}`
+    : "";
+  const replay = document.getElementById("btnReplay");
+  replay.hidden = state.mode !== "ear";
+  replay.disabled = !state.lastHeard || state.lockBoard;
 }
 
 function updateObjectivePanel() {
   const level = getCurrentLevel();
 
+  dom.levelTrack.closest(".progress-panel").hidden = state.mode !== "classic";
+  if (state.mode !== "classic") {
+    const descriptions = {
+      daily: `Tablero del ${state.dailyDate}. Tu mejor marca se ordena por movimientos y luego por tiempo.`,
+      ear: "Toca las cartas para escuchar. Busca otra que suene igual.",
+      duel: "Si aciertas, conservas el turno. Si fallas, juega la otra persona."
+    };
+    safeSetText(dom.objectiveTitle, level.name);
+    safeSetText(dom.objectiveDescription, descriptions[state.mode]);
+    return;
+  }
   safeSetText(dom.objectiveTitle, `${state.practice ? "Práctica" : "Nivel"} ${level.id} · ${level.name}`);
-  safeSetText(dom.objectiveDescription, level.description);
+  safeSetText(dom.objectiveDescription, state.practice && level.id === 3
+    ? "Encuentra las seis parejas y prueba el tablero extra."
+    : level.description);
 }
 
 function updateBoardStatus(message, tone = "") {
@@ -575,6 +735,8 @@ function createCardElement(card) {
   const wrapper = document.createElement("article");
   wrapper.className = "memory-card";
   wrapper.dataset.uid = card.uid;
+  const anonymous = state.mode === "ear";
+  if (!anonymous) wrapper.dataset.tone = card.tone.replace("+", "");
 
 
   wrapper.innerHTML = `
@@ -590,9 +752,9 @@ function createCardElement(card) {
       </div>
 
       <div class="memory-card__face memory-card__back">
-        <span class="memory-card__tone">${card.tone}</span>
-        <div class="memory-card__symbol">${card.symbol}</div>
-        <div class="memory-card__label">${card.label}</div>
+        <span class="memory-card__tone">${anonymous ? "" : card.tone}</span>
+        <div class="memory-card__symbol">${anonymous ? "♫" : card.symbol}</div>
+        <div class="memory-card__label">${anonymous ? "Escucha" : card.label}</div>
       </div>
     </div>
   `;
@@ -613,9 +775,10 @@ function renderBoard() {
     wrapper.classList.toggle("is-flipped", card.isFlipped);
     wrapper.classList.toggle("is-matched", card.isMatched);
     wrapper.classList.toggle("is-disabled", state.lockBoard);
+    const identity = state.mode === "ear" ? "Sonido" : card.label;
     const label = card.isMatched
-      ? `${card.label}, pareja encontrada`
-      : card.isFlipped ? `${card.label}, destapada` : "Destapar carta";
+      ? `${identity}, pareja encontrada`
+      : card.isFlipped ? `${identity}, destapada` : state.mode === "ear" ? "Escuchar carta" : "Destapar carta";
     button.setAttribute("aria-label", `Carta ${index + 1}. ${label}`);
     button.setAttribute("aria-disabled", String(!canFlipCard(card)));
   });
@@ -639,9 +802,14 @@ function resetRoundStateForLevel(level) {
   dom.memoryBoard.replaceChildren();
   state.flippedCards = [];
   state.lockBoard = true;
+  dom.roundFeedback.textContent = "";
+  dom.memoryBoard.classList.remove("is-mismatch");
   state.pairsFound = 0;
   state.moves = 0;
-  state.lives = level.lives;
+  state.lives = level.lives ?? Infinity;
+  state.turn = 0;
+  state.duelPoints = [0, 0];
+  state.lastHeard = null;
   state.combo = 0;
   state.bestCombo = 0;
   state.elapsedSeconds = 0;
@@ -656,8 +824,17 @@ async function previewBoard(level, token) {
   });
   renderBoard();
 
-  await wait(level.previewMs);
-  if (token !== state.roundToken) return;
+  const duration = state.mode === "classic" && state.practice ? 4000 : level.previewMs;
+  const endsAt = performance.now() + duration;
+  const countdown = dom.roundFeedback;
+  let secondsLeft = Math.ceil(duration / 1000);
+  while (secondsLeft > 0) {
+    countdown.textContent = String(secondsLeft);
+    await wait(Math.max(0, endsAt - performance.now() - (secondsLeft - 1) * 1000));
+    if (token !== state.roundToken) return;
+    secondsLeft -= 1;
+  }
+  countdown.textContent = "";
 
   state.board.forEach((card) => {
     if (!card.isMatched) {
@@ -684,6 +861,13 @@ async function startLevel(levelIndex = 0) {
   window.scrollTo({ top: 0, behavior: "instant" });
   renderAll();
   dom.memoryBoard.querySelector("button")?.focus({ preventScroll: true });
+  if (state.mode === "ear") {
+    state.lockBoard = false;
+    renderBoard();
+    updateBoardStatus("Toca una carta para escuchar su nota.");
+    startTimer();
+    return;
+  }
   playStartSound();
 
   const token = state.roundToken;
@@ -691,6 +875,7 @@ async function startLevel(levelIndex = 0) {
 }
 
 function startGameFromBeginning(practice = false) {
+  state.mode = "classic";
   state.practice = practice;
   state.unlockedKeyword = false;
   startLevel(0);
@@ -713,6 +898,8 @@ function goToMenu() {
   state.awaitingNextLevel = false;
 
   showScreen("start");
+  updateModeCards();
+  updateMuteButton();
   dom.btnStartGame.focus();
 }
 
@@ -735,8 +922,10 @@ async function handleCardFlip(cardUid) {
 
   card.isFlipped = true;
   state.flippedCards.push(card);
+  if (state.mode === "ear") state.lastHeard = card;
   playCardSound(card);
   renderBoard();
+  updateHUD();
 
   if (state.flippedCards.length === 1) {
     updateBoardStatus("Ahora encuentra su pareja.");
@@ -764,39 +953,59 @@ async function handleMatch(firstCard, secondCard) {
 
   state.flippedCards = [];
   state.pairsFound += 1;
+  if (state.mode === "duel") state.duelPoints[state.turn] += 1;
   state.combo += 1;
   state.bestCombo = Math.max(state.bestCombo, state.combo);
 
   renderBoard();
   updateHUD();
-  playMatchSound();
+  if (state.mode !== "ear") {
+    const melody = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88, 523.25];
+    playTone(melody[state.pairsFound - 1], { delay: 0.25, duration: 0.22, volume: 0.046 });
+  }
+
+  if (state.combo >= 2) {
+    dom.roundFeedback.textContent = `Racha ×${state.combo}`;
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      dom.roundFeedback.animate(
+        [{ opacity: 0, transform: "scale(.85)" }, { opacity: 1, transform: "scale(1.08)" }, { transform: "scale(1)" }],
+        { duration: 300, easing: "ease-out" }
+      );
+    }
+  }
 
   const comboText = state.combo >= 2 ? ` Combo x${state.combo}.` : "";
   updateBoardStatus(`¡Pareja encontrada!${comboText}`, "text-success");
 
+  const completed = state.pairsFound === getCurrentLevel().pairs;
+  if (completed) clearTimer();
   const token = state.roundToken;
   await wait(360);
   if (token !== state.roundToken) return;
 
   state.lockBoard = false;
   renderBoard();
+  updateHUD();
 
-  if (state.pairsFound === getCurrentLevel().pairs) {
-    await handleLevelCompleted();
+  if (completed) {
+    handleLevelCompleted();
   }
 }
 
 async function handleMismatch(firstCard, secondCard) {
   if (!state.practice) state.lives -= 1;
   state.combo = 0;
+  dom.roundFeedback.textContent = "";
+  dom.memoryBoard.classList.add("is-mismatch");
   updateHUD();
-  playMismatchSound();
+  if (state.mode !== "ear") playMismatchSound();
   updateBoardStatus("Estas cartas son distintas.", "text-danger");
 
   const token = state.roundToken;
   await wait(1050);
   if (token !== state.roundToken) return;
 
+  dom.memoryBoard.classList.remove("is-mismatch");
   firstCard.isFlipped = false;
   secondCard.isFlipped = false;
   state.flippedCards = [];
@@ -807,24 +1016,34 @@ async function handleMismatch(firstCard, secondCard) {
     return;
   }
 
+  if (state.mode === "duel") state.turn = 1 - state.turn;
   state.lockBoard = false;
   renderBoard();
-  updateBoardStatus("Elige otra carta para seguir.");
+  updateHUD();
+  updateBoardStatus(state.mode === "duel" ? `Ahora juega J${state.turn + 1}.` : "Elige otra carta para seguir.");
 }
 
-async function handleLevelCompleted() {
+function handleLevelCompleted() {
   clearTimer();
   state.lockBoard = true;
   state.awaitingNextLevel = true;
 
   const level = getCurrentLevel();
-  const isNewBest = !state.practice && saveBestScoreForLevel(level.id, state.moves);
+  const isNewBest = state.mode === "classic"
+    ? !state.practice && saveBestScoreForLevel(level.id, state.moves)
+    : state.mode === "daily" && saveDailyRecord();
+  const earned = awardMedals();
   const nextLabel = !state.practice && shouldUnlockKeywordAfterLevel() && !state.unlockedKeyword
     ? "Ver palabra clave"
     : level.id === LEVELS.length ? "Volver al inicio" : "Siguiente nivel";
-  safeSetText(dom.btnNextLevel, nextLabel);
-
-  safeSetText(dom.levelWinText, `Encontraste todas las parejas de ${level.name}.${isNewBest ? " ¡Nuevo récord!" : ""}`);
+  safeSetText(dom.btnNextLevel, state.mode === "classic" ? nextLabel : "Volver a jugar");
+  document.getElementById("btnShareResult").hidden = state.mode !== "daily";
+  document.getElementById("shareText").hidden = true;
+  const [p1, p2] = state.duelPoints;
+  const duelResult = `Gana J${p1 > p2 ? 1 : 2} · ${p1} a ${p2}`;
+  safeSetText(document.getElementById("levelWinTitle"), state.mode === "duel" ? duelResult : "¡Tablero completado!");
+  const rewardText = earned.length ? ` Medallas nuevas · ${earned.join(", ")}.` : "";
+  safeSetText(dom.levelWinText, `Encontraste las ${level.pairs} parejas.${isNewBest ? " ¡Nuevo récord!" : ""}${rewardText}`);
   safeSetText(dom.levelWinMoves, String(state.moves));
   safeSetText(dom.levelWinTime, formatTime(state.elapsedSeconds));
 
@@ -866,6 +1085,10 @@ function openKeywordReward() {
 
 function handleNextLevelFlow() {
   closeModal(dom.levelWinModal);
+  if (state.mode !== "classic") {
+    startLevel(0);
+    return;
+  }
 
   if (!state.practice && shouldUnlockKeywordAfterLevel() && !state.unlockedKeyword) {
     openKeywordReward();
@@ -920,6 +1143,15 @@ function bindMainEvents() {
     startGameFromBeginning();
   });
 
+  document.getElementById("btnDaily").addEventListener("click", () => startSpecialMode("daily"));
+  document.getElementById("btnEar").addEventListener("click", () => startSpecialMode("ear"));
+  document.getElementById("btnDuel").addEventListener("click", () => startSpecialMode("duel"));
+  document.getElementById("btnMedals").addEventListener("click", showMedals);
+  document.getElementById("btnResultHome").addEventListener("click", goToMenu);
+  document.getElementById("btnShareResult").addEventListener("click", shareDailyResult);
+  document.getElementById("btnReplay").addEventListener("click", () => {
+    if (state.lastHeard && !state.lockBoard) playCardSound(state.lastHeard);
+  });
   dom.btnOpenLevels?.addEventListener("click", () => {
     renderLevelTrack(dom.menuLevelTrack);
     openModal(dom.levelsModal);
@@ -984,6 +1216,7 @@ function bindMainEvents() {
     if (event.key === "Escape") {
       closeModal(dom.howToPlayModal);
       closeModal(dom.levelsModal);
+      closeModal(document.getElementById("medalsModal"));
     }
   });
 
@@ -998,6 +1231,7 @@ function init() {
   updateMuteButton();
   showScreen("start");
   bindMainEvents();
+  updateModeCards();
 }
 
 init();

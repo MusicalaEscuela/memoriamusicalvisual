@@ -8,14 +8,11 @@
     name="description"
     content="Minijuego educativo de memoria musical de Musicala con cartas, sonidos, niveles, intentos y palabra clave de progreso."
   />
-  <meta name="theme-color" content="#fff7fb" />
+  <meta name="theme-color" content="#291946" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800;900&display=swap"
-    rel="stylesheet"
-  />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800;900&display=swap" />
 
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -77,31 +74,17 @@
       <section id="startScreen" class="screen screen--active" aria-label="Pantalla de inicio">
         <section class="hero-card">
           <div class="hero-card__visual" aria-hidden="true">
-            <div class="musi-stage">
-              <div class="musi-orbit musi-orbit--outer"></div>
-              <div class="musi-orbit musi-orbit--inner"></div>
-
-              <div class="musi-avatar">
-                <img
-                  id="heroLogo"
-                  class="musi-avatar__logo"
-                  src="./logo.png"
-                  alt=""
-                  data-logo
-                  decoding="async"
-                />
-                <div class="musi-avatar__fallback">🎼</div>
+            <div class="deck-art">
+              <div class="deck-art__card deck-art__card--left">♫</div>
+              <div class="deck-art__card deck-art__card--right">♬</div>
+              <div class="deck-art__card deck-art__card--center">
+                <span>♪</span>
               </div>
-
-              <span class="float-note note-1">♪</span>
-              <span class="float-note note-2">♫</span>
-              <span class="float-note note-3">♩</span>
-              <span class="float-note note-4">♬</span>
             </div>
           </div>
 
           <div class="hero-card__content">
-            <p class="section-tag">Juego de memoria</p>
+
             <h2>Encuentra las parejas musicales</h2>
             <p class="hero-copy">Destapa las cartas y recuerda dónde viste cada instrumento. Supera tres niveles del reto para descubrir la palabra clave de Musi.</p>
 
@@ -119,6 +102,20 @@
         </section>
 
 
+        <section class="mode-grid" aria-label="Modos de juego">
+          <button id="btnDaily" class="mode-card mode-card--daily" type="button">
+            <span aria-hidden="true">◈</span><strong>Reto diario</strong><small id="dailySummary">Un tablero para todos cada día</small>
+          </button>
+          <button id="btnEar" class="mode-card mode-card--ear" type="button">
+            <span aria-hidden="true">♫</span><strong>Parejas de oído</strong><small>Escucha, repite y encuentra las notas iguales</small>
+          </button>
+          <button id="btnDuel" class="mode-card mode-card--duel" type="button">
+            <span aria-hidden="true">⚑</span><strong>Duelo local</strong><small>Dos personas, un mismo tablero</small>
+          </button>
+          <button id="btnMedals" class="mode-card mode-card--medals" type="button">
+            <span aria-hidden="true">★</span><strong>Medallas</strong><small id="medalSummary">Tus logros</small>
+          </button>
+        </section>
       </section>
 
       <section id="gameScreen" class="screen" aria-label="Pantalla de juego">
@@ -160,6 +157,8 @@
         </section>
 
         <section class="panel board-panel">
+          <div id="duelScore" class="duel-score" role="status" hidden></div>
+          <button id="btnReplay" class="btn btn--secondary replay-button" type="button" hidden disabled>Escuchar de nuevo</button>
           <div class="panel__header panel__header--compact">
             <div>
               <h3>Tablero musical</h3>
@@ -168,6 +167,7 @@
 
           </div>
 
+          <div class="round-feedback" id="roundFeedback" aria-hidden="true"></div>
           <progress id="pairProgress" class="pair-progress" value="0" max="4" aria-label="Parejas encontradas"></progress>
           <div
             id="memoryBoard"
@@ -209,9 +209,21 @@
         </section>
       </section>
     </main>
+    <footer class="site-footer"><a href="./privacidad.html">Política de privacidad</a></footer>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="medalsModal" class="modal" aria-hidden="true">
+    <div class="modal__backdrop" data-close-modal="medalsModal"></div>
+    <div class="modal__dialog modal__dialog--medium" role="dialog" aria-modal="true" aria-labelledby="medalsTitle">
+      <div class="modal__content">
+        <h2 id="medalsTitle">Medallas</h2>
+        <ul id="medalList" class="medal-list"></ul>
+        <button class="btn btn--primary" type="button" data-close-modal="medalsModal">Cerrar</button>
+      </div>
+    </div>
+  </div>
 
   <div id="levelsModal" class="modal" aria-hidden="true">
     <div class="modal__backdrop" data-close-modal="levelsModal"></div>
@@ -305,7 +317,10 @@
           </div>
         </div>
 
+        <textarea id="shareText" aria-label="Marca para compartir" rows="3" readonly hidden></textarea>
         <div class="modal__actions modal__actions--center">
+          <button id="btnShareResult" class="btn btn--secondary" type="button" hidden>Compartir marca</button>
+          <button id="btnResultHome" class="btn btn--ghost" type="button">Inicio</button>
           <button id="btnNextLevel" class="btn btn--primary" type="button">
             Siguiente nivel
           </button>
